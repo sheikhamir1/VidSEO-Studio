@@ -57,6 +57,21 @@ services:
       MAX_GEMINI_RETRIES: ${MAX_GEMINI_RETRIES:-8}
       MAX_SCHEMA_REPAIR_ATTEMPTS: ${MAX_SCHEMA_REPAIR_ATTEMPTS:-2}
       AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-audio-1.5}
+      OPENAI_ALLOWED_MODELS: ${OPENAI_ALLOWED_MODELS:-gpt-audio-1.5,gpt-audio-mini}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-audio}
+      OPENROUTER_ALLOWED_MODELS: ${OPENROUTER_ALLOWED_MODELS:-openai/gpt-audio,openai/gpt-audio-mini,mistralai/voxtral-small-24b-2507}
+      OPENROUTER_HTTP_REFERER: ${OPENROUTER_HTTP_REFERER:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      NVIDIA_MODEL: ${NVIDIA_MODEL:-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning}
+      NVIDIA_ALLOWED_MODELS: ${NVIDIA_ALLOWED_MODELS:-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning,microsoft/phi-4-multimodal-instruct}
+      AI_COMPAT_TIMEOUT_SECONDS: ${AI_COMPAT_TIMEOUT_SECONDS:-600}
+      AI_COMPAT_MAX_AUDIO_MB: ${AI_COMPAT_MAX_AUDIO_MB:-25}
       WORKER_STALE_SECONDS: ${WORKER_STALE_SECONDS:-120}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required in .env - fixed frontend port 8080, no fallback}

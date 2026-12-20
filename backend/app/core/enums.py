@@ -55,12 +55,24 @@ TERMINAL_JOB_STATUSES: tuple[str, ...] = (
 VALID_JOB_TRANSITIONS: dict[str, set[str]] = {
     JobStatus.QUEUED.value: {
         JobStatus.VALIDATING.value,
+        # Resume entry stages: a re-queued job keeps its persisted stage and
+        # the orchestrator re-enters the pipeline at that stage (completed
+        # stages are skipped), so QUEUED may move directly to any stage.
+        JobStatus.EXTRACTING.value,
+        JobStatus.CHUNKING.value,
+        JobStatus.MAPPING.value,
+        JobStatus.REDUCING.value,
         JobStatus.CANCEL_REQUESTED.value,
         JobStatus.CANCELED.value,
         JobStatus.FAILED.value,
     },
     JobStatus.VALIDATING.value: {
         JobStatus.EXTRACTING.value,
+        # claim_next() marks claimed jobs VALIDATING; a resumed job may then
+        # legitimately re-enter at chunking/mapping/reduction (see above).
+        JobStatus.CHUNKING.value,
+        JobStatus.MAPPING.value,
+        JobStatus.REDUCING.value,
         JobStatus.FAILED.value,
         JobStatus.CANCEL_REQUESTED.value,
         JobStatus.CANCELED.value,

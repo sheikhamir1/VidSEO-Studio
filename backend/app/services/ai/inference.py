@@ -158,7 +158,7 @@ async def run_inference(
         return response
 
     raise GeminiError(
-        "Gemini request failed after all retry attempts.",
+        "AI request failed after all retry attempts.",
         code=ErrorCode.GEMINI_TRANSIENT_ERROR,
         details={"last_error": str(last_error)[:400] if last_error else None},
     )
@@ -174,19 +174,20 @@ def _wrap_error(code: str, status: int | None, message: str, attempt: int) -> Ge
 
     details = {"message": message[:500], "attempts": attempt}
     if code == ErrorCode.GEMINI_RATE_LIMIT:
-        return GeminiRateLimitError("Gemini rate limit persisted after retry attempts.", details=details)
+        return GeminiRateLimitError("AI rate limit persisted after retry attempts.", details=details)
     if code == ErrorCode.GEMINI_AUTH_ERROR:
         return GeminiAuthError(
-            "Gemini authentication failed. Check GEMINI_API_KEY in your .env file.", details=details
+            "AI authentication failed. Check the configured provider API key in your .env file.",
+            details=details,
         )
     if code == ErrorCode.GEMINI_SAFETY_BLOCK:
         return GeminiSafetyBlockError(
-            "Gemini refused to process this content (safety block).", details=details
+            "The AI provider refused to process this content (safety block).", details=details
         )
     if code == ErrorCode.GEMINI_SCHEMA_ERROR:
-        return GeminiSchemaError("Gemini returned data that failed validation.", details=details)
+        return GeminiSchemaError("The AI provider returned data that failed validation.", details=details)
     return GeminiError(
-        "Gemini request failed.",
+        "AI request failed.",
         code=code,
         http_status=status or 502,
         details=details,

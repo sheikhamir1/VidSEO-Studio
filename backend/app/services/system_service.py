@@ -81,7 +81,8 @@ class SystemService:
                 "detail": "available" if ffprobe_ok else "FFprobe is not installed or not on PATH.",
             },
             # The API key itself is never returned - only whether it is configured.
-            "gemini_key_configured": bool(settings.gemini_api_key) or settings.ai_provider == "mock",
+            "gemini_key_configured": bool(settings.active_api_key) or settings.ai_provider == "mock",
+            "ai_key_configured": bool(settings.active_api_key) or settings.ai_provider == "mock",
             "ai_provider": settings.ai_provider,
             "default_model": default_model(),
             "worker": worker_payload,

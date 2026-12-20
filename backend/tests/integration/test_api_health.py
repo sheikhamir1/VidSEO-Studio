@@ -36,17 +36,17 @@ async def test_system_status_never_leaks_the_api_key(client):
 async def test_models_endpoint_reports_capabilities(client):
     response = await client.get(f"{prefix}/system/models")
     data = response.json()["data"]
-    assert data["default_model"] == "gemini-3.5-flash"
+    assert data["default_model"] == settings.active_default_model
     profiles = {model["id"]: model for model in data["models"]}
-    assert profiles["gemini-3.5-flash"]["supports_audio"] is True
-    assert profiles["gemini-3.5-flash"]["is_configured"] is True
+    assert profiles[data["default_model"]]["supports_audio"] is True
+    assert profiles[data["default_model"]]["is_configured"] is True
     # Capability metadata is never assumed: a text-only model is reported as
     # audio-incapable AND not selectable.
     text_model = profiles["gemini-3.0-text-preview"]
     assert text_model["supports_audio"] is False
     assert text_model["is_configured"] is False
     assert "gemini-3.0-text-preview" not in data["selectable_models"]
-    assert "gemini-3.5-flash" in data["selectable_models"]
+    assert data["default_model"] in data["selectable_models"]
 
 
 async def test_quota_endpoint_is_labelled_as_application_tracked(client):

@@ -37,6 +37,7 @@ class SystemStatus(BaseModel):
     ffmpeg: DependencyStatus
     ffprobe: DependencyStatus
     gemini_key_configured: bool
+    ai_key_configured: bool = True
     ai_provider: str
     default_model: str
     worker: WorkerStatusRead | None
@@ -54,8 +55,11 @@ class ModelProfile(BaseModel):
     capability_known: bool = True
     thinking_level_default: str | None = None
     notes: str | None = None
+    provider: str = "gemini"
+    audio_input_kind: str = "file_uri"
+    structured_output_kind: str = "gemini_schema"
     is_default: bool = False
-    #: True when the model is enabled in GEMINI_ALLOWED_MODELS and selectable.
+    #: True when the model is enabled in the active provider's allow-list.
     is_configured: bool = True
 
 

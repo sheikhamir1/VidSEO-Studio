@@ -43,10 +43,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "ffmpeg_missing: FFmpeg/FFprobe were not found on PATH. "
             "Media processing will fail until they are installed."
         )
-    if settings.ai_provider == "gemini" and not settings.gemini_api_key:
+    if settings.ai_provider != "mock" and not settings.active_api_key:
         logger.warning(
-            "gemini_key_missing: GEMINI_API_KEY is not configured. New analyses will be rejected "
-            "until it is set in .env."
+            "ai_key_missing: API key for AI_PROVIDER=%s is not configured. "
+            "New analyses will be rejected until it is set in .env.",
+            settings.ai_provider,
         )
 
     # Seeding is idempotent: it never duplicates the default template.

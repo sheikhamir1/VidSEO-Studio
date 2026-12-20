@@ -27,17 +27,34 @@ const CHECKS = [
     label: 'FFprobe installed',
     fix: 'FFprobe ships with FFmpeg - reinstall FFmpeg if it is missing.',
   },
-  {
-    key: 'gemini_key_configured',
-    label: 'GEMINI_API_KEY configured',
-    fix: 'echo "GEMINI_API_KEY=your-key" >> .env   # then restart the backend',
-  },
 ];
+
+const KEY_ENV = {
+  gemini: 'GEMINI_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+  nvidia: 'NVIDIA_API_KEY',
+};
 
 export function DependencyChecklist({ status, isLoading }) {
   if (isLoading) return <LoadingBlock label="Checking dependencies…" />;
 
-  const rows = CHECKS.map((check) => {
+  const provider = status?.ai_provider || 'gemini';
+  const keyEnv = KEY_ENV[provider] || 'AI_API_KEY';
+  const providerCheck =
+    provider === 'mock'
+      ? {
+          key: 'ai_key_configured',
+          label: 'AI provider (mock — deterministic offline mode)',
+          fix: '',
+        }
+      : {
+          key: 'ai_key_configured',
+          label: `${keyEnv} configured`,
+          fix: `echo "${keyEnv}=your-key" >> .env   # then restart the backend`,
+        };
+
+  const rows = [...CHECKS, providerCheck].map((check) => {
     const value = status?.[check.key];
     const ok = typeof value === 'object' ? Boolean(value?.ok) : Boolean(value);
     const detail = typeof value === 'object' ? value?.detail : null;
@@ -48,7 +65,7 @@ export function DependencyChecklist({ status, isLoading }) {
     <Card>
       <CardHeader
         title="Setup checklist"
-        description="The pipeline needs FFmpeg, a reachable database and a Gemini key."
+        description="The pipeline needs FFmpeg, a reachable database and an AI provider key."
         actions={
           <Link to={ROUTES.newAnalysis}>
             <Button variant="ghost" size="xs">

@@ -41,6 +41,7 @@ async def ready(db: AsyncSession = Depends(get_db)) -> dict:
             "database": {"ok": database_ok, "detail": detail},
             "ffmpeg": {"ok": ffmpeg_ok},
             "ffprobe": {"ok": ffprobe_ok},
-            "gemini_key_configured": bool(settings.gemini_api_key) or settings.ai_provider == "mock",
+            "gemini_key_configured": bool(settings.active_api_key) or settings.ai_provider == "mock",
+            "ai_key_configured": bool(settings.active_api_key) or settings.ai_provider == "mock",
         }
     )

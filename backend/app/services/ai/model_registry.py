@@ -20,6 +20,11 @@ class ModelProfile:
     capability_known: bool = True
     thinking_level_default: str | None = None
     notes: str | None = None
+    provider: str = "gemini"
+    # How audio is sent: file_uri (Gemini Files API) | input_audio | audio_url.
+    audio_input_kind: str = "file_uri"
+    # How JSON output is requested: gemini_schema | json_schema | json_object | none.
+    structured_output_kind: str = "gemini_schema"
 
     def to_dict(self, *, is_default: bool = False, is_configured: bool = True) -> dict:
         payload = asdict(self)
@@ -79,6 +84,81 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         thinking_level_default=None,
         notes="Audio understanding with long-context support.",
     ),
+    # OpenAI (audio input via input_audio wav/mp3 parts; gpt-audio-1.5 is the
+    # current generally available audio model after the 4o-audio deprecations).
+    "gpt-audio-1.5": ModelProfile(
+        id="gpt-audio-1.5",
+        label="GPT Audio 1.5 (OpenAI)",
+        supports_audio=True,
+        supports_structured_output=True,
+        provider="openai",
+        audio_input_kind="input_audio",
+        structured_output_kind="json_schema",
+        notes="OpenAI audio model. Use shorter chunks via CHUNK_DURATION_SECONDS.",
+    ),
+    "gpt-audio-mini": ModelProfile(
+        id="gpt-audio-mini",
+        label="GPT Audio Mini (OpenAI)",
+        supports_audio=True,
+        supports_structured_output=True,
+        provider="openai",
+        audio_input_kind="input_audio",
+        structured_output_kind="json_schema",
+        notes="Cost-efficient OpenAI audio model.",
+    ),
+    # OpenRouter (chat-completions input_audio; defaults to json_object because
+    # routing may land on backends without strict json_schema support).
+    "openai/gpt-audio": ModelProfile(
+        id="openai/gpt-audio",
+        label="GPT Audio via OpenRouter",
+        supports_audio=True,
+        supports_structured_output=True,
+        provider="openrouter",
+        audio_input_kind="input_audio",
+        structured_output_kind="json_object",
+        notes="OpenAI GPT Audio routed through OpenRouter.",
+    ),
+    "openai/gpt-audio-mini": ModelProfile(
+        id="openai/gpt-audio-mini",
+        label="GPT Audio Mini via OpenRouter",
+        supports_audio=True,
+        supports_structured_output=True,
+        provider="openrouter",
+        audio_input_kind="input_audio",
+        structured_output_kind="json_object",
+        notes="Cost-efficient GPT Audio Mini via OpenRouter.",
+    ),
+    "mistralai/voxtral-small-24b-2507": ModelProfile(
+        id="mistralai/voxtral-small-24b-2507",
+        label="Voxtral Small 24B (OpenRouter)",
+        supports_audio=True,
+        supports_structured_output=True,
+        provider="openrouter",
+        audio_input_kind="input_audio",
+        structured_output_kind="json_object",
+        notes="Mistral audio-understanding model via OpenRouter.",
+    ),
+    # NVIDIA NIM (audio_url data-URL parts).
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": ModelProfile(
+        id="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        label="Nemotron 3 Nano Omni (NVIDIA)",
+        supports_audio=True,
+        supports_structured_output=True,
+        provider="nvidia",
+        audio_input_kind="audio_url",
+        structured_output_kind="json_object",
+        notes="NVIDIA omni model with audio input via audio_url.",
+    ),
+    "microsoft/phi-4-multimodal-instruct": ModelProfile(
+        id="microsoft/phi-4-multimodal-instruct",
+        label="Phi-4 Multimodal (NVIDIA)",
+        supports_audio=True,
+        supports_structured_output=True,
+        provider="nvidia",
+        audio_input_kind="audio_url",
+        structured_output_kind="json_object",
+        notes="Microsoft multimodal model on NVIDIA NIM (wav/mp3 audio).",
+    ),
     # A deliberately declared-but-incapable profile so the UI can prove that
     # audio-incapable models are disabled rather than silently switched.
     "gemini-3.0-text-preview": ModelProfile(
@@ -106,12 +186,13 @@ def get_profile(model_id: str) -> ModelProfile:
         supports_structured_output=False,
         capability_known=False,
         notes="Unknown model: capability metadata must be configured before use.",
+        provider=settings.ai_provider,
     )
 
 
 def available_models() -> list[ModelProfile]:
     """Models allowed by configuration, ordered with the default first."""
-    configured = settings.allowed_models or [settings.gemini_model]
+    configured = settings.allowed_models or [settings.active_default_model]
     ordered: list[ModelProfile] = []
     for model_id in configured:
         profile = MODEL_PROFILES.get(model_id)
@@ -125,13 +206,14 @@ def available_models() -> list[ModelProfile]:
                 supports_structured_output=False,
                 capability_known=False,
                 notes="Unknown model: capability metadata must be configured before use.",
+                provider=settings.ai_provider,
             )
         )
     return ordered
 
 
 def configured_model_ids() -> list[str]:
-    return list(settings.allowed_models or [settings.gemini_model])
+    return list(settings.allowed_models or [settings.active_default_model])
 
 
 def all_models() -> list[tuple[ModelProfile, bool]]:
@@ -154,8 +236,14 @@ def validate_model_for_audio(model_id: str) -> ModelProfile:
     from app.core.errors import ErrorCode, GeminiError
 
     if model_id not in configured_model_ids():
+        allowed_env = {
+            "openai": "OPENAI_ALLOWED_MODELS",
+            "openrouter": "OPENROUTER_ALLOWED_MODELS",
+            "nvidia": "NVIDIA_ALLOWED_MODELS",
+        }.get(settings.ai_provider, "GEMINI_ALLOWED_MODELS")
         raise GeminiError(
-            f"Model '{model_id}' is not enabled. Add it to GEMINI_ALLOWED_MODELS in .env to use it.",
+            f"Model '{model_id}' is not enabled for provider '{settings.ai_provider}'. "
+            f"Add it to {allowed_env} in .env to use it.",
             code=ErrorCode.GEMINI_MODEL_UNSUPPORTED,
             http_status=422,
         )
@@ -177,4 +265,4 @@ def validate_model_for_audio(model_id: str) -> ModelProfile:
 
 
 def default_model() -> str:
-    return settings.gemini_model
+    return settings.active_default_model

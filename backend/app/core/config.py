@@ -43,10 +43,31 @@ class Settings(BaseSettings):
     db_migrate_on_startup: bool = False
 
     # AI provider -----------------------------------------------------------
-    ai_provider: str = "gemini"  # "gemini" | "mock"
+    ai_provider: str = "gemini"  # gemini | mock | openai | openrouter | nvidia
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_allowed_models: str = "gemini-3.5-flash-lite,gemini-3.8-flash"
+    # OpenAI-compatible providers (OpenAI / OpenRouter / NVIDIA NIM share one client).
+    # Only the ACTIVE provider's key/model/allow-list are used (see properties below).
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_model: str = "gpt-audio-1.5"
+    openai_allowed_models: str = "gpt-audio-1.5,gpt-audio-mini"
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "openai/gpt-audio"
+    openrouter_allowed_models: str = (
+        "openai/gpt-audio,openai/gpt-audio-mini,mistralai/voxtral-small-24b-2507"
+    )
+    openrouter_http_referer: str = ""
+    nvidia_api_key: str = ""
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nvidia_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+    nvidia_allowed_models: str = (
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning,microsoft/phi-4-multimodal-instruct"
+    )
+    ai_compat_timeout_seconds: float = 600.0
+    ai_compat_max_audio_mb: float = 25.0
     gemini_rpm_limit: int = 15
     gemini_tpm_limit: int = 250_000
     gemini_rpd_limit: int = 500
@@ -103,8 +124,8 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_provider(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized not in {"gemini", "mock"}:
-            raise ValueError("AI_PROVIDER must be 'gemini' or 'mock'")
+        if normalized not in {"gemini", "mock", "openai", "openrouter", "nvidia"}:
+            raise ValueError("AI_PROVIDER must be 'gemini', 'mock', 'openai', 'openrouter' or 'nvidia'")
         return normalized
 
     @field_validator("chunk_overlap_seconds")
@@ -121,7 +142,36 @@ class Settings(BaseSettings):
 
     @property
     def allowed_models(self) -> list[str]:
-        return [m.strip() for m in self.gemini_allowed_models.split(",") if m.strip()]
+        raw = {
+            "openai": self.openai_allowed_models,
+            "openrouter": self.openrouter_allowed_models,
+            "nvidia": self.nvidia_allowed_models,
+        }.get(self.ai_provider, self.gemini_allowed_models)
+        return [m.strip() for m in raw.split(",") if m.strip()]
+
+    @property
+    def active_default_model(self) -> str:
+        return {
+            "openai": self.openai_model,
+            "openrouter": self.openrouter_model,
+            "nvidia": self.nvidia_model,
+        }.get(self.ai_provider, self.gemini_model)
+
+    @property
+    def active_api_key(self) -> str:
+        return {
+            "openai": self.openai_api_key,
+            "openrouter": self.openrouter_api_key,
+            "nvidia": self.nvidia_api_key,
+        }.get(self.ai_provider, self.gemini_api_key)
+
+    @property
+    def active_base_url(self) -> str:
+        return {
+            "openai": self.openai_base_url,
+            "openrouter": self.openrouter_base_url,
+            "nvidia": self.nvidia_base_url,
+        }.get(self.ai_provider, "")
 
     @property
     def jobs_dir(self) -> Path:

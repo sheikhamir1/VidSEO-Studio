@@ -27,6 +27,9 @@ class UploadedFile:
     uri: str
     mime_type: str
     state: str = "ACTIVE"
+    # Local path for providers without a remote file store (OpenAI-compatible
+    # clients transcode the chunk to MP3 and send it inline as base64).
+    local_path: Path | None = None
 
 
 @dataclass
@@ -78,7 +81,15 @@ def classify_exception(exc: Exception) -> tuple[str, int | None, bool]:
     Retrying is only allowed for transient infrastructure problems - never for
     authentication failures, invalid models, invalid requests or safety blocks.
     """
-    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    status = getattr(exc, "status_code", None)
+    if not isinstance(status, int):
+        # httpx errors expose the status on .response; our own GeminiError
+        # instances carry it as .http_status.
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+    if not isinstance(status, int):
+        status = getattr(exc, "http_status", None)
+    if not isinstance(status, int):
+        status = getattr(exc, "code", None)
     status_code = status if isinstance(status, int) else None
     text = f"{exc.__class__.__name__}: {exc}".lower()
 
@@ -315,11 +326,38 @@ class RealGeminiClient:
 
 
 def build_client(provider: str | None = None) -> GeminiClient:
-    """Factory: real Gemini client or the deterministic mock client."""
+    """Factory: Gemini, deterministic mock, or an OpenAI-compatible client."""
     resolved = (provider or settings.ai_provider).lower()
     if resolved == "mock":
         from app.services.ai.mock_client import MockGeminiClient
 
         logger.warning("AI_PROVIDER=mock: deterministic mock AI responses are in use")
         return MockGeminiClient()
-    return RealGeminiClient()
+    if resolved in ("openai", "openrouter", "nvidia"):
+        from app.services.ai.openai_client import OpenAICompatibleClient
+
+        keys = {
+            "openai": settings.openai_api_key,
+            "openrouter": settings.openrouter_api_key,
+            "nvidia": settings.nvidia_api_key,
+        }
+        bases = {
+            "openai": settings.openai_base_url,
+            "openrouter": settings.openrouter_base_url,
+            "nvidia": settings.nvidia_base_url,
+        }
+        return OpenAICompatibleClient(
+            provider_name=resolved,
+            api_key=keys[resolved],
+            base_url=bases[resolved],
+            timeout_seconds=settings.ai_compat_timeout_seconds,
+            max_audio_mb=settings.ai_compat_max_audio_mb,
+            http_referer=settings.openrouter_http_referer if resolved == "openrouter" else "",
+        )
+    if resolved == "gemini":
+        return RealGeminiClient()
+    raise GeminiError(
+        f"Unknown AI_PROVIDER '{resolved}'. Use gemini, mock, openai, openrouter or nvidia.",
+        code=ErrorCode.GEMINI_NOT_CONFIGURED,
+        http_status=503,
+    )

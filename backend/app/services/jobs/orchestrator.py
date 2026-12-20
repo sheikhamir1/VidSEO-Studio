@@ -97,6 +97,13 @@ class JobOrchestrator:
             if job_snapshot is None:
                 return PipelineResult(status=JobStatus.FAILED.value, message="Job not found.")
 
+            # A cancel requested before processing starts (or while queued)
+            # must win over the first stage transition.
+            if job_snapshot.get("cancel_requested") or (
+                job_snapshot.get("status") == JobStatus.CANCEL_REQUESTED.value
+            ):
+                raise CancellationRequested()
+
             entry_point = self._entry_point(job_snapshot)
             logger.info("job_processing_start entry_point=%s", entry_point)
 
@@ -132,6 +139,7 @@ class JobOrchestrator:
                 return None
             return {
                 "id": job.id,
+                "cancel_requested": job.cancel_requested,
                 "status": job.status,
                 "stage": job.stage,
                 "failed_stage": job.failed_stage,

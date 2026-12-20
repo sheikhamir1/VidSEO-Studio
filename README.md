@@ -1,284 +1,217 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/YouTube_SEO_Studio-Full--Stack-blue?style=for-the-badge" alt="YouTube SEO Studio"/>
+  <img src="https://img.shields.io/badge/YouTube_SEO_Studio-5--youtube--seo--studio-blue?style=for-the-badge" alt="YouTube SEO Studio"/>
   <br/>
-  <strong>AI-powered YouTube SEO generation + one-click YouTube publishing.</strong>
+  <strong>Upload once. Let AI write your SEO. Publish metadata in one click.</strong>
   <br/>
-  Built with FastAPI · React · Gemini AI · Docker
+  Built with FastAPI · React · Gemini / OpenAI-compatible AI · Docker
 </p>
 
 ---
 
-## Table of Contents
+## What this is
 
-### For Developers & Technical Users
+**YouTube SEO Studio** is a specialized, local-first automation tool for people who run a
+YouTube channel. It is *not* a general-purpose AI app: every part of it exists for one job —
+turning a finished video into ranking-ready YouTube metadata and getting that metadata onto
+the video without copy-pasting between tools.
 
-- [What Problem Does This Solve?](#what-problem-does-this-solve)
-- [Key Features](#key-features)
-- [System Architecture](#system-architecture)
-  - [Backend Architecture](#backend-architecture)
-  - [Frontend Architecture](#frontend-architecture)
-  - [Database](#database)
-  - [Authentication Flow (Phase 2)](#authentication-flow-phase-2)
-- [Project Phases](#project-phases)
-  - [Phase 1 — SEO Content Generation](#phase-1--seo-content-generation)
-  - [Phase 2 — YouTube Publishing](#phase-2--youtube-publishing)
-- [Running in Development](#running-in-development)
-- [Configuration](#configuration)
-- [Fixed Ports & Busy-Port Rules](#fixed-ports--busy-port-rules)
+The creator workflow it automates:
 
-### For Non-Technical Users
+1. **Drop in your finished video file** (any length — resumable uploads handle 10+ hour files).
+2. **AI listens to the audio** (extracted locally with FFmpeg, sent in chunks) and returns an
+   SEO-optimized **title, description with chapters, tags, topic timeline, SEO score, and a
+   thumbnail prompt**.
+3. **Review and edit** in the studio — score gauge, chapter validation, version history.
+4. **Connect your YouTube channel once** (OAuth), pick the video you uploaded to YouTube,
+   and **apply the metadata + optional thumbnail in one click** — Private by default, so
+   nothing goes public until you say so.
 
-- [What Problem Does This Solve?](#what-problem-does-this-solve-1)
-- [Key Features](#key-features-1)
-- [Prerequisites](#prerequisites)
-- [Step-by-Step Setup](#step-by-step-setup)
-- [How to Use the App](#how-to-use-the-app)
-- [Troubleshooting for Non-Technical Users](#troubleshooting-for-non-technical-users)
+Everything runs on your own machine (Docker or native). No accounts, no cloud database, no
+tracking. Your video file never leaves your computer — only extracted audio chunks are sent
+to the AI provider you choose.
 
-### Community
+## Who it's for
 
-- [Star This Repo](#star-this-repo)
-- [Contributing](#contributing)
-- [Managing This Open Source Project](#managing-this-open-source-project)
+- Creators publishing long-form videos who hate writing titles/descriptions/tags from scratch.
+- Channels uploading lectures, tutorials, podcasts, or documentaries where chapters matter.
+- Anyone who wants the SEO research step automated *and* the result applied to YouTube
+  without leaving one app.
 
----
+## Key features
 
-## What Problem Does This Solve?
+| Feature | Description |
+| --- | --- |
+| **AI SEO generation** | Optimized title (≤100 chars), description (≤5000, with YouTube chapters), tags (≤60), topic timeline, SEO score, improvement suggestions, thumbnail prompt. |
+| **AI chapters that are grounded** | Chapter timestamps are checked against the detected timeline (first chapter `00:00`, ascending, spacing, within duration) — not invented by the model. |
+| **Multiple AI providers** | Google **Gemini** (default), **OpenAI**, **OpenRouter**, and **NVIDIA** NIM via one OpenAI-compatible client, plus an offline `mock` provider. Switch with one `.env` line. |
+| **Long-video pipeline** | Resumable 32 MiB-part uploads, lossless FLAC extraction, 1-hour chunks (Gemini) with map–reduce analysis, timeline normalization + fuzzy dedup, repair loops, live SSE progress. |
+| **Prompt templates** | Editable Jinja2 system/user prompts per use-case (tutorial, podcast, review…), variables, preview, duplicate. Jobs snapshot the exact template used. |
+| **One-click YouTube metadata publish** | OAuth connect once, browse your videos/playlists, apply title/description/tags/visibility + optional custom thumbnail. Defaults to **Private**. |
+| **Local-first & private** | All services bind to `127.0.0.1`, data lives in local folders + local PostgreSQL. No sign-up, no analytics. |
+| **History & versions** | Every analysis keeps chunk results, timeline, event log, and versioned SEO outputs you can edit/restore/regenerate. |
+| **Dark / light theme** | Full theme support everywhere, persisted locally. |
 
-Creating and optimizing YouTube content is time-consuming. Creators struggle with:
+## AI providers
 
-- Writing titles, descriptions, and tags that rank well in search.
-- Understanding which topics resonate most with their audience.
-- Manually uploading optimized metadata to YouTube after creating content.
+One provider is active per backend process, chosen in `.env` (`AI_PROVIDER`). The same
+pipeline (upload → extract → chunk → map → timeline → reduce → validate) runs for all of them;
+only how audio/JSON are sent differs.
 
-**YouTube SEO Studio** automates the SEO research part and bridges the gap between content creation and publishing — all in one place.
+| `AI_PROVIDER` | Endpoint | Audio handling | Default model | Good to know |
+| --- | --- | --- | --- | --- |
+| `gemini` (default) | Google Gemini | Files API upload per chunk (1-hour FLAC chunks) | `gemini-3.5-flash-lite` | Free tier friendly; pacing defaults suit it. |
+| `openai` | `api.openai.com/v1` | Inline `input_audio` (wav/mp3) | `gpt-audio-1.5` | Strict `json_schema` output. |
+| `openrouter` | `openrouter.ai/api/v1` | Inline `input_audio` | `openai/gpt-audio` | One key, many backends; `json_object` mode. |
+| `nvidia` | `integrate.api.nvidia.com/v1` | Inline `audio_url` data-URL | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | NIM models vary — check the model card. |
+| `mock` | — (offline) | — | — | Deterministic fake responses for tests/dev; no key needed. |
 
----
+**Switching provider:**
 
-## Key Features
-
-| Feature                       | Description                                                                                                            |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **AI-Powered SEO Generation** | Upload any video and get an optimized title, description, tags, and topic timeline powered by Google Gemini.           |
-| **YouTube Integration**       | Connect your YouTube channel once, then publish directly from the app — no copy-pasting metadata manually.             |
-| **Smart Defaults**            | Default visibility is set to **Private** so you never accidentally publish unfinished content.                         |
-| **Dark & Light Theme**        | Full dark/light mode support that works everywhere in the app.                                                         |
-| **Local-First** | Your video never leaves your machine. For SEO analysis, only the extracted audio is sent to Google Gemini — never the full video file. A fully offline/local version is planned for a future release. |
-
----
-
-## System Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Docker Compose                           │
-│                                                                 │
-│  ┌────────────┐     ┌────────────┐     ┌──────────────────────┐ │
-│  │ PostgreSQL │     │  Backend   │     │      Frontend        │ │
-│  │  (Port     │────▶│  (Port     │────▶│   (Port 8080)        │ │
-│  │   5430)    │     │   8000)    │     │   Nginx + React      │ │
-│  └────────────┘     └────────────┘     └──────────────────────┘ │
-│        ▲                  │                                      │
-│        │                  │  FFmpeg + Gemini + YouTube API       │
-│        │                  │                                      │
-│        └──────────────────┘                                      │
-│                  Persistent worker loop                          │
-└─────────────────────────────────────────────────────────────────┘
+```bash
+# .env
+AI_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+OPENAI_MODEL=gpt-audio-1.5
+# or: AI_PROVIDER=openrouter + OPENROUTER_API_KEY=...
+# or: AI_PROVIDER=nvidia     + NVIDIA_API_KEY=...
 ```
 
-### Backend Architecture
+then restart the backend (`docker compose up -d --force-recreate backend`, or restart the
+local `uvicorn` process).
 
-The backend is a **FastAPI** application (Python 3.12) with an in-process persistent worker — no separate worker container, no Redis, no Celery.
+**Important for OpenAI-compatible providers:** audio is transcoded to MP3 and sent inline
+(base64), so hour-long lossless chunks are impractical. Use shorter chunks, e.g.
+`CHUNK_DURATION_SECONDS=600`, and keep uploads under `AI_COMPAT_MAX_AUDIO_MB` (default 25 MB).
+The app-side pacing limits (`GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_LIMIT`,
+`GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`) apply to whichever provider is active.
 
-| Layer            | Technology          | Purpose                                                                 |
-| ---------------- | ------------------- | ----------------------------------------------------------------------- |
-| **API Router**   | FastAPI `APIRouter` | Versioned REST endpoints under `/api/v1`                                |
-| **Services**     | Python async        | Business logic: Gemini AI calls, FFmpeg processing, YouTube Data API v3 |
-| **Repositories** | SQLAlchemy async    | Data access layer (clean separation from models)                        |
-| **Models**       | SQLAlchemy ORM      | Database schema definitions                                             |
-| **Schemas**      | Pydantic v2         | Request validation and response serialization                           |
-| **Worker**       | In-process loop     | Polls for pending jobs, processes them, updates status                  |
-| **Migrations**   | Alembic             | Database schema versioning                                              |
+**Model registry:** only models declared in `backend/app/services/ai/model_registry.py` with
+`supports_audio=True` and listed in the active provider's `*_ALLOWED_MODELS` can be selected —
+unknown models are blocked on purpose. To support a new model, add a profile (provider, audio
+dialect, structured-output kind) and allow-list it.
 
-**Key backend responsibilities:**
+## System architecture
 
-- Accept video file uploads of any length (including 10+ hour videos) via resumable multipart upload
-- Extract audio via FFmpeg and chunk it for AI processing
-- Send only the extracted audio chunks to Google Gemini — the original video never leaves your machine
-- Store results in PostgreSQL
-- Handle YouTube OAuth flow and publish videos via YouTube Data API v3
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                     Docker Compose (5-youtube-seo-studio)             │
+│                                                                        │
+│  ┌─────────────────┐   ┌─────────────────────┐   ┌──────────────────┐  │
+│  │ PostgreSQL 16   │◀──│ Backend (FastAPI)   │◀──│ Frontend          │  │
+│  │ 127.0.0.1:5430  │   │ 127.0.0.1:8000      │   │ 127.0.0.1:8080    │  │
+│  │ (internal 5432) │   │ + in-process worker │   │ Nginx + React SPA │  │
+│  └─────────────────┘   └─────────────────────┘   └──────────────────┘  │
+│                                 │  FFmpeg · AI provider · YouTube API   │
+└────────────────────────────────────────────────────────────────────────┘
+        Local native mode (side-by-side): backend 127.0.0.1:8001, Vite dev 127.0.0.1:5173,
+        sharing the same PostgreSQL container on 5430.
+```
 
-### Frontend Architecture
+### Backend pipeline (per job)
 
-The frontend is a **React 18** single-page application built with **Vite 6** and styled with **Tailwind CSS**.
+1. **Upload** — resumable 32 MiB parts, streamed to disk; resume after a refresh sends only
+   missing parts. Job creation snapshots model, prompt template, SEO context, and pipeline
+   config, and estimates cost (chunks + tokens) up front.
+2. **Validation** — `ffprobe` finds duration + audio stream (no duration cap).
+3. **Extraction** — FFmpeg pulls lossless FLAC (or WAV), metadata stripped.
+4. **Chunking** — 3600 s chunks with 60 s overlap (Gemini default), split further if the
+   token estimate exceeds 180k; chunk rows are persisted before files are cut.
+5. **Mapping (per chunk)** — the provider analyzes the chunk audio and returns topics with
+   *relative* timestamps (≤20/chunk), schema-validated; results persist per chunk.
+6. **Normalization** — relative → absolute timestamps, invalid topics dropped, fuzzy
+   deduplication (RapidFuzz ≥0.88 + temporal proximity) merges overlaps.
+7. **Reduction** — text-only final generation from the timeline + your template (hierarchical
+   compression if the timeline is huge), then strict SEO validation: title/description/tag
+   limits, chapter grounding, score. Failures feed a repair loop (2 re-asks). Every attempt is
+   rate-limited (1 concurrent, min-interval pacing, rolling RPM/TPM, daily cap), logged, and
+   retried with backoff on transient errors. Output is saved as a new immutable SEO version.
 
-| Layer           | Technology     | Purpose                                                               |
-| --------------- | -------------- | --------------------------------------------------------------------- |
-| **Pages**       | React Router   | Route-level pages: job creation, job detail, publish, video selection |
-| **Components**  | Reusable JSX   | UI primitives + feature-specific components                           |
-| **State**       | Zustand        | Theme (dark/light), UI state, toast notifications                     |
-| **API Clients** | Fetch + Axios  | Type-safe API calls to backend                                        |
-| **Styling**     | Tailwind CSS   | CSS-variable-driven color system with class-based dark mode           |
-| **Build**       | Vite 6 + Nginx | Dev server with API proxy; production multi-stage Docker build        |
+A single in-process worker (no Celery/Redis) claims queued jobs sequentially — this is why
+the backend must run with **one** Uvicorn worker. Crash recovery re-queues stalled jobs from
+their last completed stage; cancel/retry/regenerate are supported from the UI and API, and
+progress streams live over SSE.
 
-**In development**, Vite proxies `/api` and `/youtube` to the backend. **In production (Docker)**, Nginx serves the built SPA and proxies `/api/` to the backend.
+### Frontend
+
+React 18 + Vite 6 + Tailwind, Zustand (client state) + TanStack Query (server state).
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Dashboard: stats, recent jobs, system health, AI quota |
+| `/new-analysis` | Upload video, SEO context, model + template picker |
+| `/processing/:jobId` | Live pipeline view (SSE): stages, chunks, event log |
+| `/jobs/:jobId` | SEO result editor, versions, timeline, config, regenerate |
+| `/jobs/:jobId/timeline` | Full searchable timeline (downloadable JSON) |
+| `/history` | Search/filter/sort all analyses |
+| `/prompt-templates` (+ editor) | Template library and editor with variable reference |
+| `/settings` | Dependency checklist, models, quota, storage/cleanup, theme |
+| `/jobs/:jobId/publish-youtube` | YouTube publish page (metadata from the job) |
+| `/jobs/:jobId/publish-youtube/videos` | Pick a video/playlist from your channel |
 
 ### Database
 
-- **Engine:** PostgreSQL 16 (Alpine)
-- **Host port:** `5430` (fixed — see [Fixed Ports & Busy-Port Rules](#fixed-ports--busy-port-rules); container-internal port remains `5432`)
-- **Driver:** asyncpg (async SQLAlchemy)
-- **Migrations:** Alembic (auto-run on container startup)
-- **Persistence:** Docker volume `postgres_data`
-- **Default credentials:** `postgres` / `postgres` (change in `.env`)
+PostgreSQL 16 via async SQLAlchemy + Alembic (single initial migration,
+auto-applied on container start). Core tables: `jobs`, `upload_sessions/parts`,
+`audio_chunks`, `seo_results` (versioned), `job_events`, `ai_request_logs`,
+`prompt_templates`, `worker_states`, `app_settings`.
 
-### Authentication Flow (Phase 2)
+### YouTube publishing flow
 
-```
-┌──────────┐        ┌──────────┐        ┌──────────────────┐
-│ Browser  │───────▶│ Frontend │───────▶│   Backend        │
-│          │ click  │          │ fetch  │                  │
-│          │ Connect│          │ auth   │  Generate state  │
-│          │ YouTube │          │   URL  │  + auth URL      │
-└──────────┘        └──────────┘        └────────┬─────────┘
-                                                  │
-                                                  ▼
-                                         ┌────────────────┐
-                                         │ Google OAuth   │
-                                         │ Consent Screen │
-                                         └───────┬────────┘
-                                                 │ user consents
-                                                 ▼
-                                         ┌────────────────┐
-                                         │ Backend        │
-                                         │ /youtube/auth/ │
-                                         │ callback       │
-                                         │ - Validates    │
-                                         │   state        │
-                                         │ - Exchanges    │
-                                         │   code for     │
-                                         │   tokens       │
-                                         │ - Saves to     │
-                                         │   data/        │
-                                         │   youtube-     │
-                                         │   tokens/      │
-                                         │ - Redirects    │
-                                         │   to frontend  │
-                                         └───────┬────────┘
-                                                 │
-                                                 ▼
-                                         ┌────────────────┐
-                                         │ Frontend       │
-                                         │ Shows "Connected"│
-                                         └────────────────┘
-```
+1. Add `client_secrets.json` (Google Cloud OAuth client with YouTube Data API v3 enabled) to
+   the repo root — see [DOCKER.md](DOCKER.md) / prerequisites below.
+2. In the app: **Publish to YouTube → Connect YouTube** (OAuth popup; tokens stored locally
+   in `data/youtube-tokens/` in Docker mode).
+3. Pick the video you already uploaded to YouTube (channel videos/playlists or paste a link/ID).
+4. Review title/description/tags (pre-filled from the SEO result), optional thumbnail,
+   visibility (**Private** default) → **Publish** applies the metadata to that video.
 
----
+> Note: publishing applies *metadata* to an existing YouTube video — the video file itself is
+> uploaded through YouTube (Studio/app) as usual. This studio automates the SEO research and
+> metadata step around that upload.
 
-## Project Phases
+## Quick start
 
-### Phase 1 — SEO Content Generation
+### Docker (recommended)
 
-The core of the application. No external accounts needed. The entire system is built around the **Google Gemini free tier** — you can generate unlimited SEO metadata at no cost using a free API key.
-
-> **Note:** A fully offline/local version (running AI entirely on your machine) is planned for a future release for users who want 100% privacy.
-
-1. **Upload** — Pick a local video file from your computer. The app supports all common video formats and handles large files (even 10+ hours) via resumable upload.
-2. **Processing** — The backend uses FFmpeg to extract audio, splits it into chunks, and sends it to Google Gemini.
-3. **AI Analysis** — Gemini returns:
-   - Optimized title (max 100 characters)
-   - Description (max 5000 characters)
-   - Comma-separated tags
-   - Topic timeline breakdown
-4. **Review** — View and copy the SEO output from the Job Detail page.
-5. **Local Storage** — SEO data is saved in the browser's localStorage for convenience.
-
-### Phase 2 — YouTube Publishing
-
-Requires a Google Cloud account and OAuth setup.
-
-1. **Connect YouTube** — One-click OAuth 2.0 flow via Google.
-2. **Select Video** — Browse your channel videos and playlists, or enter a video ID manually.
-3. **Compose** — Title, description, and tags are pre-filled from the SEO output. Upload a custom thumbnail (auto-compressed client-side).
-4. **Choose Visibility** — Public, Unlisted, or Private (default: **Private** to prevent accidental uploads).
-5. **Publish** — One-click publish to YouTube via YouTube Data API v3.
-
----
-
-## Running in Development
-
-### Prerequisites
-
-| Tool                     | Version                            | Why                                                  |
-| ------------------------ | ---------------------------------- | ---------------------------------------------------- |
-| **Docker Desktop**       | Latest stable                      | Runs PostgreSQL, backend, and frontend in containers |
-| **Docker Compose**       | v2+ (included with Docker Desktop) | Orchestrates the 3 services                          |
-| **Node.js**              | ≥ 18                               | Frontend development (`npm install`, `npm run dev`)  |
-| **Python**               | ≥ 3.12                             | Backend development (`pip install`, `uvicorn`)       |
-| **Git**                  | Any                                | Clone the repository                                 |
-| **Google Cloud account** | Free tier is fine                  | Gemini API key and YouTube OAuth (Phase 2)           |
-
-### Project Setup
+Prerequisites: [Docker Desktop](https://www.docker.com/products/docker-desktop/) running, and
+a free [Gemini API key](https://aistudio.google.com/app/apikey) (or another provider's key —
+see [AI providers](#ai-providers)).
 
 ```bash
-# 1. Clone the repository
-git clone <your-repo-url>
-cd youtube-seo-studio
-
-# 2. Create environment file
-cp .env.example .env
-
-# 3. Edit .env and add your GEMINI_API_KEY
-#    (Get one free at https://aistudio.google.com/app/apikey)
-
-# 4. Start the stack
-docker compose down   # optional — clean slate
+cp .env.example .env        # set AI_PROVIDER + that provider's API key
 docker compose up -d --build
-
-# 5. Verify
-docker compose ps
+docker compose ps           # 5-youtube-seo-studio-* should be healthy
 curl http://127.0.0.1:8000/api/v1/health
 ```
 
-### Useful Commands
+Open **http://localhost:8080**. Full Docker guide (images, volumes, logs, updates, cleanup):
+[DOCKER.md](DOCKER.md).
+
+### Local native mode (can run alongside Docker)
+
+Native and Docker coexist without port conflicts: native backend uses fixed port **8001**,
+Vite dev **5173**, and both share the one PostgreSQL container on **5430**.
 
 ```bash
-# View logs
-docker compose logs -f          # all services
-docker compose logs -f backend  # backend only
-
-# Stop (keeps data)
-docker compose stop
-
-# Stop and remove containers (keeps volumes)
-docker compose down
-
-# Stop, remove containers AND volumes (deletes database)
-docker compose down -v
-
-# Restart after code changes
-docker compose up -d --build
+docker compose up -d postgres                                   # shared database (5430)
+cd backend && uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+cd frontend && npm run dev                                      # http://localhost:5173
 ```
 
-### Configuration
-
-All configuration is via environment variables in `.env`. Key variables:
-
-| Variable               | Purpose                                      |
-| ---------------------- | -------------------------------------------- |
-| `GEMINI_API_KEY`       | Google Gemini API key (required for Phase 1) |
-| `AI_PROVIDER`          | `gemini` (real) or `mock` (offline testing)  |
-| `POSTGRES_DB`          | Database name                                |
-| `POSTGRES_USER`        | Database username                            |
-| `POSTGRES_PASSWORD`    | Database password                            |
-| `YOUTUBE_REDIRECT_URI` | OAuth callback URL (Phase 2)                 |
-| `YOUTUBE_FRONTEND_URL` | Where to redirect after OAuth (Phase 2)      |
-
-See `.env.example` for the full list of available options.
+`Makefile` targets wrap these (`make db-up`, `make dev-backend`, `make dev-frontend`).
+On Windows PowerShell, activate the venv (`.venv\Scripts\Activate.ps1`) and run the same
+commands directly. For local YouTube OAuth testing, the backend process must also see
+`YOUTUBE_REDIRECT_URI=http://localhost:8001/api/v1/youtube/auth/callback`,
+`YOUTUBE_FRONTEND_URL=http://localhost:5173`, and
+`YOUTUBE_CLIENT_SECRETS_PATH=../client_secrets.json` in its environment (export them in the
+shell before starting uvicorn — the app does not inject `.env` values into `os.environ`), and
+the `8001` redirect URI must be registered in Google Cloud Console.
 
 ### Fixed Ports & Busy-Port Rules (mandatory)
 
-**All ports are fixed. There is no fallback/alternate port for any service** (PostgreSQL, backend, or frontend). Required port variables must be present in `.env`; if one is missing, startup fails with an error instead of substituting another port. Never silently change this project's port because a fixed port is busy.
+**All ports are fixed. There is no fallback/alternate port for any service.** Required port
+variables must be present in `.env`; if one is missing, startup fails instead of substituting
+another port. Never silently change this project's port because a fixed port is busy.
 
 | Service | Mode | Fixed host port | Inside container |
 | ------- | ---- | --------------- | ---------------- |
@@ -289,369 +222,122 @@ See `.env.example` for the full list of available options.
 | Frontend Vite dev server | Local native dev only (`npm run dev`) | **5173** | — |
 | Frontend preview | Local native only (`npm run preview`) | **8080** (same fixed frontend port) | — |
 
-Local and Docker can run **at the same time without conflict**: Docker uses backend `8000` + frontend `8080`, while local uses backend `8001` + Vite dev `5173`. PostgreSQL is shared on purpose — local mode runs only the `postgres` Docker service (`make db-up`), so both backends talk to the same database on host port `5430` (there is never a second PostgreSQL). Two exceptions to keep in mind: do not run `npm run preview` (`8080`) while the Docker frontend (`8080`) is up — use Vite dev (`5173`) for local work; and a local YouTube OAuth test needs its own redirect URI on port `8001` registered in Google Cloud Console (Docker keeps using `8000`).
-
-**Run local (native) mode — can run alongside the Docker stack:**
-
-```bash
-docker compose up -d postgres                         # shared PostgreSQL on 5430 (only this service)
-cd backend && uvicorn app.main:app --reload --port 8001   # local backend (fixed 8001)
-cd frontend && npm run dev                            # Vite dev on 5173; /api proxied to local backend 8001
-```
-
-The `Makefile` targets wrap exactly these commands (`make db-up`, `make dev-backend`, `make dev-frontend`). On Windows (PowerShell) run the same commands directly after activating the venv (`.venv\Scripts\Activate.ps1`). `npm run preview` serves the built frontend on `8080` — stop the Docker frontend first if it is running.
-
-Container-internal ports (PostgreSQL `5432`, backend `8000`, Nginx `80`) are not host ports and never change; only the host bindings above are fixed.
+Container-internal ports (PostgreSQL `5432`, backend `8000`, Nginx `80`) are not host ports
+and never change; only the host bindings above are fixed.
 
 **If a fixed port is busy at startup:**
 
-1. **Identify what owns the port first** — never guess. E.g. `docker ps` (look for `5-youtube-seo-studio-postgres` / `5-youtube-seo-studio-backend` / `5-youtube-seo-studio-frontend`) and on Windows: `Get-NetTCPConnection -LocalPort <port> -State Listen` to find the owning process.
-2. **Owner is this project's own old session** (its `5-youtube-seo-studio-*` containers, or this project's native backend/frontend/database processes): **kill/stop that old session and restart this project.** Do not ask the user — restarting this same project is always allowed.
-3. **Owner is another project or process:** **stop and ask the user** — "This fixed port is used by <other project/process>. Should I stop it, or wait until it is free?" Proceed only after the user's answer. Never kill another project's process without being told to, and **never switch this project to a different port** as a workaround.
+1. **Identify what owns the port first** — never guess. E.g. `docker ps` (look for
+   `5-youtube-seo-studio-postgres` / `5-youtube-seo-studio-backend` /
+   `5-youtube-seo-studio-frontend`) and on Windows:
+   `Get-NetTCPConnection -LocalPort <port> -State Listen` to find the owning process.
+2. **Owner is this project's own old session** (its `5-youtube-seo-studio-*` containers, or
+   this project's native backend/frontend/database processes): **kill/stop that old session
+   and restart this project.** Do not ask the user — restarting this same project is always allowed.
+3. **Owner is another project or process:** **stop and ask the user** — "This fixed port is
+   used by <other project/process>. Should I stop it, or wait until it is free?" Proceed only
+   after the user's answer. Never kill another project's process without being told to, and
+   **never switch this project to a different port** as a workaround.
+
+## Configuration
+
+All configuration is via `.env` (copy `.env.example`). Key groups:
+
+| Group | Important variables |
+| --- | --- |
+| App | `APP_ENV`, `LOG_LEVEL` |
+| Database | `DATABASE_URL` (native; Docker overrides host), `POSTGRES_DB/USER/PASSWORD`, `POSTGRES_PORT=5430` |
+| AI provider | `AI_PROVIDER` (`gemini`/`openai`/`openrouter`/`nvidia`/`mock`), `GEMINI_*`, `OPENAI_*`, `OPENROUTER_*`, `NVIDIA_*`, `AI_COMPAT_TIMEOUT_SECONDS`, `AI_COMPAT_MAX_AUDIO_MB` |
+| AI pacing (all providers) | `GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_LIMIT`, `GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`, `MAX_SCHEMA_REPAIR_ATTEMPTS` |
+| Processing | `CHUNK_DURATION_SECONDS` (3600 Gemini / ~600 compatible), `CHUNK_OVERLAP_SECONDS`, `MAP_MAX_TOPICS_PER_CHUNK`, `AUDIO_FORMAT`, token budgets |
+| Web/ports | `FRONTEND_PORT=8080`, `BACKEND_PORT=8000`, `CORS_ORIGINS`, `VITE_API_BASE_URL` (local only) |
+| YouTube | `YOUTUBE_REDIRECT_URI`, `YOUTUBE_FRONTEND_URL` (Docker: `8000`/`8080`; local: `8001`/`5173`) |
+
+## Privacy & local-first guarantees
+
+- Services bind to `127.0.0.1` only; there is no user account system — don't expose the ports.
+- Videos, uploads, chunks, results, and YouTube tokens stay in local folders
+  (`data/`, `postgres_data/`) and local PostgreSQL. `.env` and `client_secrets.json` are
+  git-ignored and must never be committed.
+- Only extracted **audio chunks** are sent to the configured AI provider — never the video file.
+- YouTube tokens are stored unencrypted on disk locally; treat `data/youtube-tokens/` like a password.
+
+## Known limitations
+
+- Publishing updates metadata on an **existing** YouTube video; it does not upload the video
+  file itself. The SEO `thumbnail_prompt` is text you can use in an image generator — the app
+  does not generate thumbnail images.
+- One global YouTube connection (single token) — switching accounts = Disconnect → Connect.
+- One AI provider per backend process (switching requires a restart); per-job provider
+  selection is not supported yet.
+- OpenAI-compatible providers need shorter chunks (see [AI providers](#ai-providers)).
+- No built-in CI pipeline yet; tests are run manually via `make test` (below).
+
+## Project structure
+
+```
+5-youtube-seo-studio/
+├── docker-compose.yml          # postgres + backend + frontend (project: 5-youtube-seo-studio)
+├── DOCKER.md                   # Docker guide
+├── .env.example                # configuration template (copy to .env)
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/             # health, system, uploads, jobs, results, templates, youtube
+│   │   ├── services/           # media (FFmpeg), ai (providers), jobs, timeline, seo, prompts
+│   │   ├── repositories/ models/ schemas/   # SQLAlchemy + Pydantic layers
+│   │   ├── worker/             # in-process job worker, recovery, AI dispatcher
+│   │   └── core/ db/ templates/
+│   ├── alembic/                # migrations (0001 initial)
+│   └── tests/                  # unit / integration / e2e (pytest)
+├── frontend/
+│   ├── src/pages|components|stores|queries|services/
+│   ├── tests/                  # vitest
+│   └── nginx.conf vite.config.js
+├── data/                       # local runtime data (git-ignored)
+└── postgres_data/              # local PostgreSQL data (git-ignored)
+```
+
+## Development & tests
+
+```bash
+make test            # backend pytest + frontend vitest
+make test-backend    # python -m pytest -q            (in backend/)
+make test-frontend   # npm run test -- --run          (in frontend/)
+make lint            # ruff (backend) + eslint (frontend)
+make format          # ruff format + prettier
+make docker-up       # docker compose up -d --build
+make db-up           # PostgreSQL only (for native dev)
+make dev-backend     # uvicorn on 127.0.0.1:8001
+make dev-frontend    # Vite dev server on 5173
+make migrate         # alembic upgrade head
+make seed            # seed default prompt templates
+```
+
+Backend unit tests run without PostgreSQL/FFmpeg/API keys (DB-dependent suites skip
+automatically); integration/e2e suites use the `mock` provider against a real database.
+
+## Troubleshooting
+
+- **Page won't load / connection refused** — is Docker Desktop running? `docker compose ps`
+  should show the three `5-youtube-seo-studio-*` containers healthy. See the busy-port rules
+  above if a port is taken.
+- **Backend unhealthy** — `docker compose logs -f backend`. A failing migration stops the
+  container on purpose; fix the error and recreate it.
+- **"FFmpeg not found"** — native mode needs FFmpeg/FFprobe on PATH; Docker images include it.
+- **AI key errors / rate limits** — check `AI_PROVIDER` and the matching `*_API_KEY` in `.env`
+  (restart the backend after changing). Daily caps are app-side (`GEMINI_RPD_LIMIT`); wait or
+  raise it for paid tiers. Use `AI_PROVIDER=mock` to run the pipeline offline.
+- **YouTube Connect fails locally** — native backend needs the `YOUTUBE_*` env vars in its
+  process environment (see Local mode above) and both redirect URIs registered in Google
+  Cloud Console. In Docker, ensure `client_secrets.json` exists in the repo root and recreate
+  the backend container after changing it.
+- **First Docker build is slow / apt fails** — the backend image installs FFmpeg via apt;
+  retry once networking to Debian mirrors is available, then `docker compose up -d --build`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
 
 ---
 
-## What Problem Does This Solve?
-
-Creating and optimizing YouTube content is time-consuming. Creators struggle with:
-
-- Writing titles, descriptions, and tags that actually rank in search.
-- Manually uploading optimized metadata to YouTube after creating content.
-- Getting AI-powered insights without switching between 5 different tools.
-
-**YouTube SEO Studio** solves this by combining AI-powered SEO generation with direct YouTube publishing in one application. You upload a video, get AI-generated SEO metadata, review it, and publish to YouTube — all without leaving the app.
-
----
-
-## Key Features
-
-| Feature                       | Description                                                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **AI-Powered SEO Generation** | Upload any video and get an optimized title, description, tags, and topic timeline powered by Google Gemini. |
-| **YouTube Integration**       | Connect your YouTube channel once, then publish directly from the app.                                       |
-| **Smart Defaults**            | Default visibility is set to **Private** so you never accidentally publish unfinished content.               |
-| **Dark & Light Theme**        | Full dark/light mode support that works everywhere in the app.                                               |
-| **Local-First**               | All data stays on your machine. No cloud accounts required for SEO generation.                               |
-
----
-
-## Prerequisites
-
-To run this application, you only need **one thing**:
-
-### Download Docker Desktop
-
-Docker is a tool that runs applications in isolated containers. It means you don't need to install Python, Node.js, PostgreSQL, or any other software manually. Everything is packaged and runs automatically.
-
-| Platform                  | Download Link                                                                                      |
-| ------------------------- | -------------------------------------------------------------------------------------------------- |
-| **Windows / Mac / Linux** | [https://www.docker.com/products/docker-desktop/](https://www.docker.com/products/docker-desktop/) |
-
-**After downloading:**
-
-1. Install Docker Desktop like any normal program.
-2. Open it and wait until it says "Docker is running" (you'll see a whale icon in your system tray).
-3. That's it. You don't need to know anything else about Docker.
-
-**Additional requirement (for YouTube publishing only):**
-
-- A **Google Cloud account** (free tier is fine) — needed only if you want to use the YouTube publishing feature. SEO generation works without it.
-
----
-
-## Step-by-Step Setup
-
-### Step 1 — Install Git
-
-If you don't have Git already:
-
-- Download from [https://git-scm.com/downloads](https://git-scm.com/downloads)
-- Install it like any normal program.
-
-### Step 2 — Download the Project
-
-Open a terminal (Command Prompt or PowerShell on Windows, Terminal on Mac/Linux) and run:
-
-```bash
-git clone https://github.com/<your-username>/youtube-seo-studio.git
-cd youtube-seo-studio
-```
-
-> **Note for Windows users:** If you see a message saying "git is not recognized", close the terminal and reopen it after installing Git.
-
-### Step 3 — Create Your Configuration File
-
-```bash
-# On Windows (PowerShell)
-copy .env.example .env
-
-# On Mac/Linux
-cp .env.example .env
-```
-
-Now you need to open the `.env` file in a text editor (like Notepad) and add one thing:
-
-Find this line:
-
-```
-GEMINI_API_KEY=your-api-key-here
-```
-
-Replace `your-api-key-here` with your actual API key.
-
-**How to get a Gemini API key:**
-
-1. Go to [https://aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey)
-2. Sign in with your Google account.
-3. Click **"Get API Key"** or **"Create API Key"**.
-4. Copy the key and paste it in place of `your-api-key-here`.
-
-Save the `.env` file and close it.
-
-### Step 4 — Start the Application
-
-In the terminal (make sure you're still inside the `youtube-seo-studio` folder), run:
-
-```bash
-docker compose up -d --build
-```
-
-This command does the following:
-
-1. Downloads and builds the application containers (takes 2-5 minutes the first time).
-2. Starts the PostgreSQL database.
-3. Runs database migrations automatically.
-4. Starts the backend server.
-5. Starts the frontend application.
-
-**Wait until the command finishes.** You should see your terminal prompt again.
-
-### Step 5 — Verify It's Running
-
-Run this command:
-
-```bash
-docker compose ps
-```
-
-You should see something like:
-
-```
-NAME                SERVICE   STATUS
-5-youtube-seo-studio-postgres   postgres  running
-5-youtube-seo-studio-backend    backend   running
-5-youtube-seo-studio-frontend   frontend  running
-```
-
-All three should say **running** or **healthy**. If they say "starting" or "unhealthy", wait a minute and run the command again.
-
-### Step 6 — Open the Application
-
-Open your web browser (Chrome, Firefox, Edge, etc.) and go to:
-
-```
-http://localhost:8080
-```
-
-You should see the YouTube SEO Studio application.
-
----
-
-## How to Use the App
-
-### Generating SEO Content (Phase 1)
-
-1. Open `http://localhost:8080` in your browser.
-2. Look for a **"New Job"** button or a **"+"** button and click it.
-3. You can either:
-   - **Upload a video file** from your computer.
-4. Click **"Start Processing"**.
-5. Wait. This can take a few minutes depending on the video length. You can see the status on the screen.
-6. When it's done, you'll see the generated **title**, **description**, **tags**, and **timeline**.
-7. You can click on any field to copy it.
-
-### Publishing to YouTube (Phase 2)
-
-If you want to publish directly to YouTube:
-
-1. Make sure you have a **Google Cloud account** and have set up the YouTube API (see the Developer section above for details).
-2. In the app, go to the **Publish** page of a completed job.
-3. Click **"Connect YouTube"**.
-4. A popup will open asking you to sign in to your Google account and grant permissions.
-5. After you approve, the popup closes and you'll see **"YouTube API: Connected"**.
-6. Select a video from your channel or enter a video ID.
-7. Review the SEO metadata (title, description, tags).
-8. Choose **visibility** (Public, Unlisted, or Private). Default is **Private** for safety.
-9. Optionally upload a custom thumbnail.
-10. Click **"Publish to YouTube"**.
-
----
-
-## Troubleshooting for Non-Technical Users
-
-### "The page won't load" or "localhost refused to connect"
-
-1. Make sure Docker Desktop is running. Look for the whale icon in your system tray.
-2. Open a terminal and run:
-   ```bash
-   docker compose ps
-   ```
-3. If you see any containers with status **"exited"** or **"unhealthy"**, run:
-   ```bash
-   docker compose up -d --build
-   ```
-
-### "It's taking forever to start"
-
-The first time you run the app, Docker needs to download and build everything. This can take 5-10 minutes depending on your internet speed. After the first run, it will be much faster.
-
-### "I see a blank white screen"
-
-This usually means the frontend container is still starting. Wait 30 seconds and refresh the page. If it persists:
-
-```bash
-docker compose up -d --build
-```
-
-### "I get a rate limit error from Gemini"
-
-The free Gemini API has usage limits. If you see an error about rate limits:
-
-1. Wait 1-2 minutes.
-2. Try again.
-3. If it keeps happening, you may need to wait a few hours or upgrade your Google Cloud plan.
-
-### "The YouTube connect button doesn't work"
-
-1. Make sure you have created `client_secrets.json` in the project root folder.
-2. Make sure the file contains the correct redirect URI.
-3. Rebuild the backend container:
-   ```bash
-   docker compose up -d --build
-   ```
-
-### "I messed up and want to start fresh"
-
-```bash
-docker compose down -v
-docker compose up -d --build
-```
-
-**Warning:** `down -v` deletes all data in the database. You'll lose all your SEO jobs.
-
-### "How do I stop the app?"
-
-```bash
-docker compose stop
-```
-
-This keeps all your data. To start it again later:
-
-```bash
-docker compose up -d
-```
-
-### "How do I completely remove the app?"
-
-```bash
-docker compose down -v
-```
-
-This removes the containers and the database. Your project files (the code you downloaded) are still safe — only the data inside Docker is removed.
-
----
-
-## Star This Repo
-
-If you found this project useful, please consider giving it a star on GitHub. It helps others discover the project and motivates continued development.
-
----
-
-## Contributing
-
-Contributions are welcome! Whether it's a bug fix, feature request, documentation improvement, or design suggestion — all contributions are appreciated.
-
-### How to Contribute
-
-1. **Fork** the repository.
-2. Create a **feature branch**:
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-3. Make your changes and **commit**:
-   ```bash
-   git commit -m "Add amazing feature"
-   ```
-4. **Push** to your branch:
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-5. Open a **Pull Request** with a clear description of what you changed and why.
-
-### Reporting Bugs
-
-If you find a bug, please open an issue on GitHub with:
-
-- A clear description of the bug.
-- Steps to reproduce it.
-- What you expected to happen.
-- What actually happened.
-- Screenshots if possible.
-
----
-
-## Managing This Open Source Project
-
-### A Note from the Creator
-
-I built this project on my own, primarily for my own use, and I am sharing it openly in case it helps other creators too. I am the sole maintainer of this project.
-
-I believe the best way to keep this project alive and useful is through community contributions. Whether you fix a typo, add a feature, or just share feedback — all of it helps. This project grows because people like you care enough to contribute.
-
-### How This Project Works
-
-| Area | What to Expect |
-|------|---------------|
-| **Issues** | Open an issue for bugs, questions, or ideas. I review and respond as I can. |
-| **Pull Requests** | Small, focused changes are easiest to review and merge. I merge PRs when I have time to review them. |
-| **Releases** | I push updates when meaningful changes are ready. There is no fixed schedule. |
-| **Discussions** | Use GitHub Discussions for questions, ideas, or sharing how you use the project. |
-| **Security** | Found a security issue? Please report it privately via GitHub Security Advisories. |
-
-### How to Contribute
-
-Contributions come in all shapes — you don't need to write code to make a difference.
-
-- **Use the project** — the best feedback comes from real users. If something works well (or doesn't), let me know.
-- **Report bugs** — open an issue with a clear description of what went wrong and how to reproduce it.
-- **Improve documentation** — fix typos, clarify steps, add screenshots, or translate the README.
-- **Share it** — if this project helped you, share it with other creators who might find it useful.
-- **Fork and customize** — if you want to add features or change behavior, fork the repo and make it yours. You do not need my permission to use or modify the code.
-
-### How to Submit a Pull Request
-
-If you want to contribute code:
-
-1. **Fork** the repository.
-2. Create a **branch** for your change.
-3. Keep changes **small and focused** — one fix or feature per PR is ideal.
-4. Open the PR with a clear description of what you changed and why.
-
-Small, well-scoped changes are much easier to review and merge quickly.
-
-### Forking — Make It Yours
-
-If this project is missing something for your workflow, or if you want to take it in a completely different direction — **fork it**. That is exactly what open source is for. You are free to:
-
-- Use the code as a starting point for your own project.
-- Add features that I do not have time to build.
-- Change the architecture, AI provider, or anything else.
-- Publish your own version.
-
-I would love to hear about forks that go in interesting directions, but you are under no obligation to keep me in the loop.
-
-I would love to hear about what you build, but you are under no obligation to keep me in the loop.
-
-### License
-
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file.
+*Built for creators who would rather press "analyze" than write metadata by hand.*
