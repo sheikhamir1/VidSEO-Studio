@@ -15,7 +15,7 @@ export default defineConfig({
     allowedHosts: true,
     proxy: {
       '/api': {
-        target: process.env.VITE_DEV_BACKEND_URL || 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8001', // fixed LOCAL backend port (Docker backend is 8000), no fallback
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('proxyRes', (proxyRes) => {
@@ -26,7 +26,7 @@ export default defineConfig({
         },
       },
       '/youtube': {
-        target: process.env.VITE_DEV_BACKEND_URL || 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8001', // fixed LOCAL backend port (Docker backend is 8000), no fallback
         changeOrigin: true,
       },
     },

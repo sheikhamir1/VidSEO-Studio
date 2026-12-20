@@ -24,6 +24,7 @@
   - [Phase 2 — YouTube Publishing](#phase-2--youtube-publishing)
 - [Running in Development](#running-in-development)
 - [Configuration](#configuration)
+- [Fixed Ports & Busy-Port Rules](#fixed-ports--busy-port-rules)
 
 ### For Non-Technical Users
 
@@ -75,7 +76,7 @@ Creating and optimizing YouTube content is time-consuming. Creators struggle wit
 │  ┌────────────┐     ┌────────────┐     ┌──────────────────────┐ │
 │  │ PostgreSQL │     │  Backend   │     │      Frontend        │ │
 │  │  (Port     │────▶│  (Port     │────▶│   (Port 8080)        │ │
-│  │   5432)    │     │   8000)    │     │   Nginx + React      │ │
+│  │   5430)    │     │   8000)    │     │   Nginx + React      │ │
 │  └────────────┘     └────────────┘     └──────────────────────┘ │
 │        ▲                  │                                      │
 │        │                  │  FFmpeg + Gemini + YouTube API       │
@@ -125,6 +126,7 @@ The frontend is a **React 18** single-page application built with **Vite 6** and
 ### Database
 
 - **Engine:** PostgreSQL 16 (Alpine)
+- **Host port:** `5430` (fixed — see [Fixed Ports & Busy-Port Rules](#fixed-ports--busy-port-rules); container-internal port remains `5432`)
 - **Driver:** asyncpg (async SQLAlchemy)
 - **Migrations:** Alembic (auto-run on container startup)
 - **Persistence:** Docker volume `postgres_data`
@@ -274,6 +276,39 @@ All configuration is via environment variables in `.env`. Key variables:
 
 See `.env.example` for the full list of available options.
 
+### Fixed Ports & Busy-Port Rules (mandatory)
+
+**All ports are fixed. There is no fallback/alternate port for any service** (PostgreSQL, backend, or frontend). Required port variables must be present in `.env`; if one is missing, startup fails with an error instead of substituting another port. Never silently change this project's port because a fixed port is busy.
+
+| Service | Mode | Fixed host port | Inside container |
+| ------- | ---- | --------------- | ---------------- |
+| PostgreSQL | Docker / production-local **and** local (same shared container) | **5430** (`POSTGRES_PORT`) | 5432 (internal only) |
+| Backend (FastAPI) | Docker / production-local | **8000** (`BACKEND_PORT`) | 8000 |
+| Backend (FastAPI) | Local native `uvicorn` only | **8001** (fixed, no env var) | — |
+| Frontend (Nginx) | Docker / production-local | **8080** (`FRONTEND_PORT`) | 80 (internal only) |
+| Frontend Vite dev server | Local native dev only (`npm run dev`) | **5173** | — |
+| Frontend preview | Local native only (`npm run preview`) | **8080** (same fixed frontend port) | — |
+
+Local and Docker can run **at the same time without conflict**: Docker uses backend `8000` + frontend `8080`, while local uses backend `8001` + Vite dev `5173`. PostgreSQL is shared on purpose — local mode runs only the `postgres` Docker service (`make db-up`), so both backends talk to the same database on host port `5430` (there is never a second PostgreSQL). Two exceptions to keep in mind: do not run `npm run preview` (`8080`) while the Docker frontend (`8080`) is up — use Vite dev (`5173`) for local work; and a local YouTube OAuth test needs its own redirect URI on port `8001` registered in Google Cloud Console (Docker keeps using `8000`).
+
+**Run local (native) mode — can run alongside the Docker stack:**
+
+```bash
+docker compose up -d postgres                         # shared PostgreSQL on 5430 (only this service)
+cd backend && uvicorn app.main:app --reload --port 8001   # local backend (fixed 8001)
+cd frontend && npm run dev                            # Vite dev on 5173; /api proxied to local backend 8001
+```
+
+The `Makefile` targets wrap exactly these commands (`make db-up`, `make dev-backend`, `make dev-frontend`). On Windows (PowerShell) run the same commands directly after activating the venv (`.venv\Scripts\Activate.ps1`). `npm run preview` serves the built frontend on `8080` — stop the Docker frontend first if it is running.
+
+Container-internal ports (PostgreSQL `5432`, backend `8000`, Nginx `80`) are not host ports and never change; only the host bindings above are fixed.
+
+**If a fixed port is busy at startup:**
+
+1. **Identify what owns the port first** — never guess. E.g. `docker ps` (look for `5-youtube-seo-studio-postgres` / `5-youtube-seo-studio-backend` / `5-youtube-seo-studio-frontend`) and on Windows: `Get-NetTCPConnection -LocalPort <port> -State Listen` to find the owning process.
+2. **Owner is this project's own old session** (its `5-youtube-seo-studio-*` containers, or this project's native backend/frontend/database processes): **kill/stop that old session and restart this project.** Do not ask the user — restarting this same project is always allowed.
+3. **Owner is another project or process:** **stop and ask the user** — "This fixed port is used by <other project/process>. Should I stop it, or wait until it is free?" Proceed only after the user's answer. Never kill another project's process without being told to, and **never switch this project to a different port** as a workaround.
+
 ---
 
 ## What Problem Does This Solve?
@@ -403,9 +438,9 @@ You should see something like:
 
 ```
 NAME                SERVICE   STATUS
-yss-postgres        postgres  running
-yss-backend         backend   running
-yss-frontend        frontend  running
+5-youtube-seo-studio-postgres   postgres  running
+5-youtube-seo-studio-backend    backend   running
+5-youtube-seo-studio-frontend   frontend  running
 ```
 
 All three should say **running** or **healthy**. If they say "starting" or "unhealthy", wait a minute and run the command again.

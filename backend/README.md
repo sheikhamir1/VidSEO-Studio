@@ -32,10 +32,12 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 alembic upgrade head
 python -m app.cli seed
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 ```
 
-API docs: http://localhost:8000/docs
+API docs: http://localhost:8001/docs
+
+(Local native backend port is fixed at **8001** so it can run at the same time as the Docker backend on 8000 without conflict. PostgreSQL is shared: `docker compose up -d postgres` above exposes it on fixed host port 5430.)
 
 ## Tests
 

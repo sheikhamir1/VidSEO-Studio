@@ -18,7 +18,7 @@ migrate: ## Apply database migrations (alembic upgrade head)
 	cd backend && alembic upgrade head
 
 dev-backend: ## Run FastAPI + worker natively with reload
-	cd backend && uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+	cd backend && uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
 
 dev-frontend: ## Run the Vite dev server
 	cd frontend && npm run dev

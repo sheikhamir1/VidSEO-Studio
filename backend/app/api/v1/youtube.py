@@ -128,6 +128,18 @@ def _save_credentials(creds: Credentials) -> None:
         f.write(creds.to_json())
 
 
+def _required_env(name: str) -> str:
+    """Port-bearing env vars are mandatory (.env) - fixed ports, no fallback."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise HTTPException(
+            status_code=500,
+            detail=f"{name} is required in .env (fixed ports, no fallback). "
+            "See README 'Fixed Ports & Busy-Port Rules'.",
+        )
+    return value
+
+
 def _get_youtube_service():
     creds = _load_credentials()
     if not creds or not creds.valid:
@@ -165,7 +177,7 @@ async def get_auth_url():
             ),
         )
     flow = Flow.from_client_secrets_file(CLIENT_SECRETS_PATH, scopes=SCOPES)
-    redirect_uri = os.environ.get("YOUTUBE_REDIRECT_URI", "http://localhost:8000/api/v1/youtube/auth/callback")
+    redirect_uri = _required_env("YOUTUBE_REDIRECT_URI")
     flow.redirect_uri = redirect_uri
     auth_url, state = flow.authorization_url(
         access_type="offline",
@@ -188,12 +200,12 @@ async def auth_callback(code: str, state: str):
     state_path.unlink(missing_ok=True)
 
     flow = Flow.from_client_secrets_file(CLIENT_SECRETS_PATH, scopes=SCOPES)
-    redirect_uri = os.environ.get("YOUTUBE_REDIRECT_URI", "http://localhost:8000/api/v1/youtube/auth/callback")
+    redirect_uri = _required_env("YOUTUBE_REDIRECT_URI")
     flow.redirect_uri = redirect_uri
     flow.fetch_token(code=code)
     creds = flow.credentials
     _save_credentials(creds)
-    frontend_url = os.environ.get("YOUTUBE_FRONTEND_URL", "http://localhost:8080")
+    frontend_url = _required_env("YOUTUBE_FRONTEND_URL")
     return RedirectResponse(url=f"{frontend_url}/publish?auth=success")
 
 

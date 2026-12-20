@@ -56,7 +56,7 @@ export function SettingsPage() {
 
       {statusQuery.isError && (
         <Alert variant="error" title="Backend unreachable">
-          Start the API (<code className="mono">uvicorn app.main:app --port 8000</code>) or run{' '}
+          Start the API locally (<code className="mono">uvicorn app.main:app --port 8001</code>) or run{' '}
           <code className="mono">docker compose up</code>, then press Re-check.
         </Alert>
       )}

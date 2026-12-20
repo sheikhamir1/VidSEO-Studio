@@ -41,7 +41,7 @@ def postgres_available() -> bool:
     except Exception:  # pragma: no cover - malformed URL
         return False
     host = url.host or "localhost"
-    port = url.port or 5432
+    port = url.port or 5430  # fixed Postgres host port, no fallback
     try:
         with socket.create_connection((host, port), timeout=1.0):
             return True
