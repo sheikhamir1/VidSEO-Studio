@@ -23,6 +23,7 @@ coverage/
 # Local media / runtime data (videos, extracted audio, chunks, outputs, logs)
 data/
 !data/.gitkeep
+postgres_data/
 
 # Logs
 *.log

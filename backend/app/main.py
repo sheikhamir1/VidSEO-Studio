@@ -77,7 +77,7 @@ app = FastAPI(
         "Local-first AI-powered YouTube SEO automation for long-form video. "
         "Audio is extracted locally with FFmpeg and only small extracted audio chunks are sent to Gemini."
     ),
-    version="1.0.0",
+    version="0.1.0",
     lifespan=lifespan,
     docs_url="/docs" if settings.enable_docs else None,
     redoc_url="/redoc" if settings.enable_docs else None,
@@ -105,7 +105,7 @@ async def root() -> JSONResponse:
         {
             "data": {
                 "app": settings.app_name,
-                "version": "1.0.0",
+                "version": "0.1.0",
                 "api": settings.api_v1_prefix,
                 "docs": "/docs" if settings.enable_docs else None,
                 "message": "YouTube SEO Studio API. The user interface is served by the frontend.",

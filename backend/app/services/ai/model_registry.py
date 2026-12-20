@@ -55,6 +55,30 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         thinking_level_default="low",
         notes="New Model But Limited RPD",
     ),
+    "gemini-3.5-flash": ModelProfile(
+        id="gemini-3.5-flash",
+        label="Gemini 3.5 Flash",
+        supports_audio=True,
+        supports_structured_output=True,
+        thinking_level_default=None,
+        notes="Audio understanding with long-context support.",
+    ),
+    "gemini-3.6-flash": ModelProfile(
+        id="gemini-3.6-flash",
+        label="Gemini 3.6 Flash",
+        supports_audio=True,
+        supports_structured_output=True,
+        thinking_level_default=None,
+        notes="Audio understanding with long-context support.",
+    ),
+    "gemini-3.7-flash": ModelProfile(
+        id="gemini-3.7-flash",
+        label="Gemini 3.7 Flash",
+        supports_audio=True,
+        supports_structured_output=True,
+        thinking_level_default=None,
+        notes="Audio understanding with long-context support.",
+    ),
     # A deliberately declared-but-incapable profile so the UI can prove that
     # audio-incapable models are disabled rather than silently switched.
     "gemini-3.0-text-preview": ModelProfile(

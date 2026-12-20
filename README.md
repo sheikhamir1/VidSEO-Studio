@@ -654,4 +654,4 @@ I would love to hear about what you build, but you are under no obligation to ke
 
 ### License
 
-This project is open source. Please add your preferred license (e.g., MIT, Apache 2.0) before publishing.
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file.

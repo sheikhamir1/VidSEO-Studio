@@ -6,7 +6,6 @@ must never reach a shell or escape the configured data directory.
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import unicodedata

@@ -10,16 +10,15 @@ import io
 import json
 import os
 import pathlib
-from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
+from pydantic import BaseModel
 
 router = APIRouter(tags=["youtube"])
 
@@ -61,14 +60,14 @@ class PublishRequest(BaseModel):
 class PublishResponse(BaseModel):
     success: bool
     message: str
-    data: Optional[dict] = None
+    data: dict | None = None
 
 
 class VideoItem(BaseModel):
     video_id: str
     title: str
     description: str
-    thumbnail_url: Optional[str]
+    thumbnail_url: str | None
     privacy_status: str
     channel_id: str
     channel_title: str
@@ -77,7 +76,7 @@ class VideoItem(BaseModel):
 class VideoListResponse(BaseModel):
     channels: list[dict]
     videos: list[VideoItem]
-    next_page_token: Optional[str] = None
+    next_page_token: str | None = None
 
 
 class PlaylistItem(BaseModel):
@@ -85,19 +84,19 @@ class PlaylistItem(BaseModel):
     title: str
     description: str
     video_count: int
-    thumbnail_url: Optional[str]
+    thumbnail_url: str | None
 
 
 class PlaylistListResponse(BaseModel):
     playlists: list[PlaylistItem]
-    next_page_token: Optional[str] = None
+    next_page_token: str | None = None
 
 
 class PlaylistVideoItem(BaseModel):
     video_id: str
     title: str
     description: str
-    thumbnail_url: Optional[str]
+    thumbnail_url: str | None
     position: int
     privacy_status: str = "unknown"
 
@@ -106,16 +105,16 @@ class PlaylistVideoListResponse(BaseModel):
     playlist_id: str
     playlist_title: str
     videos: list[PlaylistVideoItem]
-    next_page_token: Optional[str] = None
+    next_page_token: str | None = None
 
 
 # ---------------------------------------------------------------------------
 # Auth helpers
 # ---------------------------------------------------------------------------
-def _load_credentials() -> Optional[Credentials]:
+def _load_credentials() -> Credentials | None:
     if not TOKEN_PATH.exists():
         return None
-    with open(TOKEN_PATH, "r", encoding="utf-8") as f:
+    with TOKEN_PATH.open(encoding="utf-8") as f:
         info = json.load(f)
     creds = Credentials.from_authorized_user_info(info, SCOPES)
     if creds.expired and creds.refresh_token:
@@ -124,7 +123,7 @@ def _load_credentials() -> Optional[Credentials]:
 
 
 def _save_credentials(creds: Credentials) -> None:
-    with open(TOKEN_PATH, "w", encoding="utf-8") as f:
+    with TOKEN_PATH.open("w", encoding="utf-8") as f:
         f.write(creds.to_json())
 
 
@@ -167,7 +166,7 @@ async def disconnect():
 
 @router.get("/youtube/auth/url")
 async def get_auth_url():
-    if not os.path.exists(CLIENT_SECRETS_PATH):
+    if not pathlib.Path(CLIENT_SECRETS_PATH).exists():
         raise HTTPException(
             status_code=500,
             detail=(
@@ -210,7 +209,7 @@ async def auth_callback(code: str, state: str):
 
 
 @router.get("/youtube/videos", response_model=VideoListResponse)
-async def list_channel_videos(max_results: int = 50, page_token: Optional[str] = None):
+async def list_channel_videos(max_results: int = 50, page_token: str | None = None):
     """List videos from all channels the authenticated user manages."""
     try:
         youtube = _get_youtube_service()
@@ -284,7 +283,7 @@ async def list_channel_videos(max_results: int = 50, page_token: Optional[str] =
 
 
 @router.get("/youtube/playlists", response_model=PlaylistListResponse)
-async def list_playlists(max_results: int = 50, page_token: Optional[str] = None):
+async def list_playlists(max_results: int = 50, page_token: str | None = None):
     """List all playlists for the authenticated user's channel."""
     try:
         youtube = _get_youtube_service()
@@ -326,7 +325,7 @@ async def list_playlists(max_results: int = 50, page_token: Optional[str] = None
 
 
 @router.get("/youtube/playlists/{playlist_id}/items", response_model=PlaylistVideoListResponse)
-async def list_playlist_items(playlist_id: str, max_results: int = 50, page_token: Optional[str] = None):
+async def list_playlist_items(playlist_id: str, max_results: int = 50, page_token: str | None = None):
     """List videos in a specific playlist."""
     try:
         youtube = _get_youtube_service()
@@ -399,7 +398,7 @@ async def publish_to_youtube(
     video_id: str = Form(...),
     visibility: str = Form(default="public"),
     thumbnail_prompt: str = Form(default=""),
-    thumbnail: Optional[UploadFile] = File(default=None),
+    thumbnail: UploadFile | None = File(default=None),
 ) -> PublishResponse:
     try:
         youtube = _get_youtube_service()

@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [0.1.0] - 2026-12-21
+
+First MVP release — local-first AI YouTube SEO generation and publishing.
+
+### Added
+
+- AI-powered SEO generation: upload a video, FFmpeg extracts audio locally,
+  Gemini (map-reduce over chunks) returns an optimized title, description,
+  tags, and topic timeline/chapters. Only extracted audio chunks leave the
+  machine — never the full video.
+- Resumable multipart uploads for very long videos, with live processing
+  progress (SSE) and a persistent in-process worker with stale-job recovery.
+- Job history, SEO result editing/versioning/validation, prompt-template
+  editor with sandboxed Jinja2 templates, settings (model, quota, storage,
+  theme), and dark/light themes.
+- YouTube publishing (Phase 2): Google OAuth connect, channel video/playlist
+  browsing, pre-filled SEO metadata, custom thumbnail upload, and one-click
+  publish via YouTube Data API v3. Default visibility is Private.
+- Local-first Docker stack (PostgreSQL + FastAPI backend + React/Nginx
+  frontend) with fixed ports — PostgreSQL `5430`, Docker backend `8000`,
+  Docker frontend `8080`, local backend `8001`, Vite dev `5173` — so local
+  and Docker modes can run at the same time. Images/containers are named
+  with the `5-youtube-seo-studio-` prefix.
+- Offline `mock` AI provider for tests and development without an API key.
+
+### Notes
+
+- Single-user, local-only application: all services bind to `127.0.0.1` and
+  there is no account system. See README "Fixed Ports & Busy-Port Rules".
+- Requires a free Gemini API key (Phase 1) and, only for publishing, a
+  Google Cloud OAuth client (`client_secrets.json`).

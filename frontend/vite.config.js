@@ -6,10 +6,10 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    // Bind on all interfaces so the dev server is reachable from outside the
-    // container/VM, and accept the proxied preview host used during hosted
-    // development (the browser never talks to the backend directly).
-    host: '0.0.0.0',
+    // Local-first: bind to localhost only (this app has no auth system and
+    // is meant to run on one machine; the browser never talks to the
+    // backend directly, API calls are proxied below).
+    host: '127.0.0.1',
     port: 5173,
     strictPort: true,
     allowedHosts: true,
