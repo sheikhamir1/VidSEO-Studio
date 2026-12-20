@@ -333,23 +333,33 @@ def build_client(provider: str | None = None) -> GeminiClient:
 
         logger.warning("AI_PROVIDER=mock: deterministic mock AI responses are in use")
         return MockGeminiClient()
-    if resolved in ("openai", "openrouter", "nvidia"):
+    if resolved in ("openai", "openrouter", "nvidia", "openai-compatible"):
         from app.services.ai.openai_client import OpenAICompatibleClient
 
+        if resolved == "openai-compatible" and not settings.openai_compatible_model:
+            raise GeminiError(
+                "OPENAI_COMPATIBLE_MODEL is not configured. Set it (and "
+                "OPENAI_COMPATIBLE_BASE_URL) in .env for your endpoint's model name.",
+                code=ErrorCode.GEMINI_NOT_CONFIGURED,
+                http_status=503,
+            )
         keys = {
             "openai": settings.openai_api_key,
             "openrouter": settings.openrouter_api_key,
             "nvidia": settings.nvidia_api_key,
+            "openai-compatible": settings.openai_compatible_api_key,
         }
         bases = {
             "openai": settings.openai_base_url,
             "openrouter": settings.openrouter_base_url,
             "nvidia": settings.nvidia_base_url,
+            "openai-compatible": settings.openai_compatible_base_url,
         }
         return OpenAICompatibleClient(
             provider_name=resolved,
             api_key=keys[resolved],
             base_url=bases[resolved],
+            api_key_required=resolved != "openai-compatible",
             timeout_seconds=settings.ai_compat_timeout_seconds,
             max_audio_mb=settings.ai_compat_max_audio_mb,
             http_referer=settings.openrouter_http_referer if resolved == "openrouter" else "",

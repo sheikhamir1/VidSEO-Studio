@@ -59,7 +59,7 @@ def _client(handler, provider: str = "openai") -> OpenAICompatibleClient:
 
 class TestProviderSettings:
     def test_validator_accepts_all_providers(self):
-        for provider in ("gemini", "mock", "openai", "openrouter", "nvidia"):
+        for provider in ("gemini", "mock", "openai", "openrouter", "nvidia", "openai-compatible"):
             assert Settings(ai_provider=provider).ai_provider == provider
 
     def test_validator_rejects_unknown_provider(self):
@@ -248,3 +248,80 @@ class TestTranscode:
         generated = uploaded.local_path
         await client.delete_file(uploaded)
         assert not generated.exists()
+
+
+class TestGenericCompatibleProvider:
+    """AI_PROVIDER=openai-compatible: any base URL the user configures."""
+
+    def test_settings_properties(self):
+        s = Settings(
+            ai_provider="openai-compatible",
+            openai_compatible_api_key="",
+            openai_compatible_base_url="http://localhost:1234/v1",
+            openai_compatible_model="my/local-model",
+        )
+        assert s.active_default_model == "my/local-model"
+        assert s.allowed_models == ["my/local-model"]
+        assert s.active_base_url == "http://localhost:1234/v1"
+        # No key needed for local servers; configured base URL counts.
+        assert s.active_key_configured is True
+
+    def test_user_declared_model_validates_with_configured_dialect(self, monkeypatch):
+        monkeypatch.setattr(settings, "ai_provider", "openai-compatible")
+        monkeypatch.setattr(settings, "openai_compatible_allowed_models", "my/custom-model")
+        monkeypatch.setattr(settings, "openai_compatible_audio_input_kind", "audio_url")
+        monkeypatch.setattr(settings, "openai_compatible_structured_kind", "json_object")
+        profile = validate_model_for_audio("my/custom-model")
+        assert profile.provider == "openai-compatible"
+        assert profile.supports_audio is True
+        assert profile.audio_input_kind == "audio_url"
+
+    def test_build_client_without_key_and_base_url(self, monkeypatch):
+        monkeypatch.setattr(settings, "openai_compatible_api_key", "")
+        monkeypatch.setattr(settings, "openai_compatible_base_url", "http://localhost:1234/v1")
+        monkeypatch.setattr(settings, "openai_compatible_model", "my/local-model")
+        client = build_client("openai-compatible")
+        assert client.provider_name == "openai-compatible"
+
+    def test_build_client_requires_base_url(self, monkeypatch):
+        monkeypatch.setattr(settings, "openai_compatible_api_key", "")
+        monkeypatch.setattr(settings, "openai_compatible_base_url", "")
+        monkeypatch.setattr(settings, "openai_compatible_model", "my/local-model")
+        with pytest.raises(GeminiError) as excinfo:
+            build_client("openai-compatible")
+        assert excinfo.value.code == ErrorCode.GEMINI_NOT_CONFIGURED
+
+    def test_build_client_requires_model(self, monkeypatch):
+        monkeypatch.setattr(settings, "openai_compatible_base_url", "http://localhost:1234/v1")
+        monkeypatch.setattr(settings, "openai_compatible_model", "")
+        with pytest.raises(GeminiError) as excinfo:
+            build_client("openai-compatible")
+        assert excinfo.value.code == ErrorCode.GEMINI_NOT_CONFIGURED
+
+    async def test_no_authorization_header_without_key(self):
+        seen_headers: list[httpx.Headers] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen_headers.append(request.headers)
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": '{"topics": []}'}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                },
+            )
+
+        client = OpenAICompatibleClient(
+            provider_name="openai-compatible",
+            api_key="",
+            base_url="http://localhost:1234/v1",
+            api_key_required=False,
+            transport=httpx.MockTransport(handler),
+        )
+        await client.generate_structured(
+            model="my/local-model",
+            system_instruction="sys",
+            user_prompt="user",
+            schema=SCHEMA,
+        )
+        assert "authorization" not in seen_headers[0]

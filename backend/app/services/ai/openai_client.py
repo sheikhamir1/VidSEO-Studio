@@ -35,9 +35,30 @@ from app.services.ai.model_registry import get_profile
 
 logger = get_logger(__name__)
 
-_KEY_ENV = {"openai": "OPENAI_API_KEY", "openrouter": "OPENROUTER_API_KEY", "nvidia": "NVIDIA_API_KEY"}
-_DEFAULT_DIALECT = {"openai": "input_audio", "openrouter": "input_audio", "nvidia": "audio_url"}
-_DEFAULT_STRUCTURED = {"openai": "json_schema", "openrouter": "json_object", "nvidia": "json_object"}
+_KEY_ENV = {
+    "openai": "OPENAI_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "nvidia": "NVIDIA_API_KEY",
+    "openai-compatible": "OPENAI_COMPATIBLE_API_KEY",
+}
+_BASE_ENV = {
+    "openai": "OPENAI_BASE_URL",
+    "openrouter": "OPENROUTER_BASE_URL",
+    "nvidia": "NVIDIA_BASE_URL",
+    "openai-compatible": "OPENAI_COMPATIBLE_BASE_URL",
+}
+_DEFAULT_DIALECT = {
+    "openai": "input_audio",
+    "openrouter": "input_audio",
+    "nvidia": "audio_url",
+    "openai-compatible": "input_audio",
+}
+_DEFAULT_STRUCTURED = {
+    "openai": "json_schema",
+    "openrouter": "json_object",
+    "nvidia": "json_object",
+    "openai-compatible": "json_object",
+}
 _TMP_PREFIX = "yss-compat-"
 
 
@@ -72,13 +93,21 @@ class OpenAICompatibleClient:
         max_audio_mb: float = 25.0,
         http_referer: str = "",
         transport: httpx.AsyncBaseTransport | None = None,
+        api_key_required: bool = True,
     ) -> None:
         self._provider = provider_name.lower()
         self._api_key = api_key
-        if not self._api_key:
+        if api_key_required and not self._api_key:
             env_name = _KEY_ENV.get(self._provider, "AI provider API key")
             raise GeminiError(
                 f"{self._provider} API key is not configured. Set {env_name} in your .env file.",
+                code=ErrorCode.GEMINI_NOT_CONFIGURED,
+                http_status=503,
+            )
+        if not base_url:
+            env_name = _BASE_ENV.get(self._provider, "AI provider base URL")
+            raise GeminiError(
+                f"{self._provider} base URL is not configured. Set {env_name} in your .env file.",
                 code=ErrorCode.GEMINI_NOT_CONFIGURED,
                 http_status=503,
             )
@@ -180,10 +209,9 @@ class OpenAICompatibleClient:
         elif structured_kind == "json_object":
             payload["response_format"] = {"type": "json_object"}
 
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-        }
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
         if self._provider == "openrouter":
             headers["X-Title"] = "YouTube SEO Studio"
             if self._http_referer:

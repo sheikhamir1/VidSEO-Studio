@@ -63,7 +63,13 @@ only how audio/JSON are sent differs.
 | `openai` | `api.openai.com/v1` | Inline `input_audio` (wav/mp3) | `gpt-audio-1.5` | Strict `json_schema` output. |
 | `openrouter` | `openrouter.ai/api/v1` | Inline `input_audio` | `openai/gpt-audio` | One key, many backends; `json_object` mode. |
 | `nvidia` | `integrate.api.nvidia.com/v1` | Inline `audio_url` data-URL | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | NIM models vary — check the model card. |
+| `openai-compatible` | **Any base URL you set** | `input_audio` or `audio_url` (your choice) | *your model name* | The generic escape hatch: LM Studio, Ollama, vLLM, or any hosted gateway. Key optional for local servers. |
 | `mock` | — (offline) | — | — | Deterministic fake responses for tests/dev; no key needed. |
+
+The named presets (`openai`, `openrouter`, `nvidia`) are only convenience defaults for those
+hosted endpoints — `openai` does **not** mean GPT-specific models. Whenever you need a
+different endpoint, use the generic provider below with your own base URL and model name;
+your endpoint must accept OpenAI-style chat-completions audio input (see dialect settings).
 
 **Switching provider:**
 
@@ -74,6 +80,13 @@ OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-audio-1.5
 # or: AI_PROVIDER=openrouter + OPENROUTER_API_KEY=...
 # or: AI_PROVIDER=nvidia     + NVIDIA_API_KEY=...
+# or ANY OpenAI-compatible endpoint (local or hosted):
+# AI_PROVIDER=openai-compatible
+# OPENAI_COMPATIBLE_BASE_URL=http://localhost:1234/v1   # e.g. LM Studio (Ollama: http://localhost:11434/v1)
+# OPENAI_COMPATIBLE_MODEL=your-model-name
+# OPENAI_COMPATIBLE_API_KEY=                            # empty is fine for local servers
+# OPENAI_COMPATIBLE_AUDIO_INPUT_KIND=input_audio        # or audio_url, matching your endpoint
+# OPENAI_COMPATIBLE_STRUCTURED_KIND=json_object         # or json_schema | none
 ```
 
 then restart the backend (`docker compose up -d --force-recreate backend`, or restart the
@@ -87,8 +100,13 @@ The app-side pacing limits (`GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_
 
 **Model registry:** only models declared in `backend/app/services/ai/model_registry.py` with
 `supports_audio=True` and listed in the active provider's `*_ALLOWED_MODELS` can be selected —
-unknown models are blocked on purpose. To support a new model, add a profile (provider, audio
-dialect, structured-output kind) and allow-list it.
+unknown models are blocked on purpose. To support a new model on a named provider, add a
+profile (provider, audio dialect, structured-output kind) and allow-list it. The one
+exception is the generic `openai-compatible` provider: there, the model you configure via
+`OPENAI_COMPATIBLE_MODEL`/`OPENAI_COMPATIBLE_ALLOWED_MODELS` is treated as audio-capable
+*because you declared it*, using your `OPENAI_COMPATIBLE_AUDIO_INPUT_KIND` /
+`OPENAI_COMPATIBLE_STRUCTURED_KIND` dialect settings — that's the intended way to plug in
+arbitrary compatible endpoints without code changes.
 
 ## System architecture
 

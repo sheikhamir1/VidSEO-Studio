@@ -27,7 +27,9 @@ First MVP release — local-first AI YouTube SEO generation and publishing.
   with the `5-youtube-seo-studio-` prefix.
 - Multiple AI providers: Google Gemini (default), OpenAI, OpenRouter, and
   NVIDIA NIM via one OpenAI-compatible client (inline MP3 audio, per-model
-  audio/structured-output dialects in the model registry), plus the offline
+  audio/structured-output dialects in the model registry), a fully generic
+  `openai-compatible` provider for **any** base URL (local LM Studio/Ollama/
+  vLLM or hosted gateways; key optional for local servers), plus the offline
   `mock` provider for tests and development without an API key.
 
 ### Notes

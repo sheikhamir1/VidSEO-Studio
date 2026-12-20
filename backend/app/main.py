@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "ffmpeg_missing: FFmpeg/FFprobe were not found on PATH. "
             "Media processing will fail until they are installed."
         )
-    if settings.ai_provider != "mock" and not settings.active_api_key:
+    if not settings.active_key_configured:
         logger.warning(
             "ai_key_missing: API key for AI_PROVIDER=%s is not configured. "
             "New analyses will be rejected until it is set in .env.",

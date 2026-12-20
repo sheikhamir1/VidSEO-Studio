@@ -34,6 +34,7 @@ const KEY_ENV = {
   openai: 'OPENAI_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
   nvidia: 'NVIDIA_API_KEY',
+  'openai-compatible': 'OPENAI_COMPATIBLE_BASE_URL',
 };
 
 export function DependencyChecklist({ status, isLoading }) {
@@ -50,8 +51,14 @@ export function DependencyChecklist({ status, isLoading }) {
         }
       : {
           key: 'ai_key_configured',
-          label: `${keyEnv} configured`,
-          fix: `echo "${keyEnv}=your-key" >> .env   # then restart the backend`,
+          label:
+            provider === 'openai-compatible'
+              ? 'OpenAI-compatible endpoint configured'
+              : `${keyEnv} configured`,
+          fix:
+            provider === 'openai-compatible'
+              ? 'echo "OPENAI_COMPATIBLE_BASE_URL=http://localhost:1234/v1" >> .env   # then restart the backend'
+              : `echo "${keyEnv}=your-key" >> .env   # then restart the backend`,
         };
 
   const rows = [...CHECKS, providerCheck].map((check) => {

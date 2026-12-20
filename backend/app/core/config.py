@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     db_migrate_on_startup: bool = False
 
     # AI provider -----------------------------------------------------------
-    ai_provider: str = "gemini"  # gemini | mock | openai | openrouter | nvidia
+    ai_provider: str = "gemini"  # gemini | mock | openai | openrouter | nvidia | openai-compatible
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_allowed_models: str = "gemini-3.5-flash-lite,gemini-3.8-flash"
@@ -68,6 +68,19 @@ class Settings(BaseSettings):
     )
     ai_compat_timeout_seconds: float = 600.0
     ai_compat_max_audio_mb: float = 25.0
+    # Generic OpenAI-compatible provider: ANY endpoint speaking the OpenAI
+    # chat-completions dialect (LM Studio, Ollama, vLLM, hosted gateways...).
+    # The presets above are just defaults for those hosted APIs; this block
+    # points at whatever base URL the user configures. API key may be empty
+    # for local servers that do not check it. A model listed here is treated
+    # as audio-capable because the user explicitly configured it (see the
+    # model registry); set the dialect fields to match your endpoint.
+    openai_compatible_api_key: str = ""
+    openai_compatible_base_url: str = ""
+    openai_compatible_model: str = ""
+    openai_compatible_allowed_models: str = ""
+    openai_compatible_audio_input_kind: str = "input_audio"
+    openai_compatible_structured_kind: str = "json_object"
     gemini_rpm_limit: int = 15
     gemini_tpm_limit: int = 250_000
     gemini_rpd_limit: int = 500
@@ -124,8 +137,11 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_provider(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized not in {"gemini", "mock", "openai", "openrouter", "nvidia"}:
-            raise ValueError("AI_PROVIDER must be 'gemini', 'mock', 'openai', 'openrouter' or 'nvidia'")
+        if normalized not in {"gemini", "mock", "openai", "openrouter", "nvidia", "openai-compatible"}:
+            raise ValueError(
+                "AI_PROVIDER must be 'gemini', 'mock', 'openai', 'openrouter', "
+                "'nvidia' or 'openai-compatible'"
+            )
         return normalized
 
     @field_validator("chunk_overlap_seconds")
@@ -146,6 +162,9 @@ class Settings(BaseSettings):
             "openai": self.openai_allowed_models,
             "openrouter": self.openrouter_allowed_models,
             "nvidia": self.nvidia_allowed_models,
+            "openai-compatible": (
+                self.openai_compatible_allowed_models or self.openai_compatible_model
+            ),
         }.get(self.ai_provider, self.gemini_allowed_models)
         return [m.strip() for m in raw.split(",") if m.strip()]
 
@@ -155,6 +174,7 @@ class Settings(BaseSettings):
             "openai": self.openai_model,
             "openrouter": self.openrouter_model,
             "nvidia": self.nvidia_model,
+            "openai-compatible": self.openai_compatible_model,
         }.get(self.ai_provider, self.gemini_model)
 
     @property
@@ -163,6 +183,7 @@ class Settings(BaseSettings):
             "openai": self.openai_api_key,
             "openrouter": self.openrouter_api_key,
             "nvidia": self.nvidia_api_key,
+            "openai-compatible": self.openai_compatible_api_key,
         }.get(self.ai_provider, self.gemini_api_key)
 
     @property
@@ -171,7 +192,21 @@ class Settings(BaseSettings):
             "openai": self.openai_base_url,
             "openrouter": self.openrouter_base_url,
             "nvidia": self.nvidia_base_url,
+            "openai-compatible": self.openai_compatible_base_url,
         }.get(self.ai_provider, "")
+
+    @property
+    def active_key_configured(self) -> bool:
+        """Whether the active provider is usable (key-wise) for status UIs.
+
+        For the generic compatible provider the key is optional (many local
+        servers ignore it), so a configured base URL counts as configured.
+        """
+        if self.ai_provider == "mock":
+            return True
+        if self.ai_provider == "openai-compatible":
+            return bool(self.openai_compatible_base_url)
+        return bool(self.active_api_key)
 
     @property
     def jobs_dir(self) -> Path:

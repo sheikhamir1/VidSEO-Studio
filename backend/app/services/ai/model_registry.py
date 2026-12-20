@@ -177,6 +177,22 @@ def get_profile(model_id: str) -> ModelProfile:
     profile = MODEL_PROFILES.get(model_id)
     if profile is not None:
         return profile
+    # Generic OpenAI-compatible provider: the user explicitly configured this
+    # endpoint + model, which declares its audio/structured capabilities via
+    # the OPENAI_COMPATIBLE_* dialect settings.
+    if settings.ai_provider == "openai-compatible":
+        structured_kind = settings.openai_compatible_structured_kind or "json_object"
+        return ModelProfile(
+            id=model_id,
+            label=model_id,
+            supports_audio=True,
+            supports_structured_output=structured_kind != "none",
+            capability_known=True,
+            notes="User-configured OpenAI-compatible model (any base URL).",
+            provider="openai-compatible",
+            audio_input_kind=settings.openai_compatible_audio_input_kind or "input_audio",
+            structured_output_kind=structured_kind,
+        )
     # Unknown model from environment configuration: capability metadata is
     # explicitly unknown, so the UI requires confirmation before use.
     return ModelProfile(
@@ -192,28 +208,14 @@ def get_profile(model_id: str) -> ModelProfile:
 
 def available_models() -> list[ModelProfile]:
     """Models allowed by configuration, ordered with the default first."""
-    configured = settings.allowed_models or [settings.active_default_model]
-    ordered: list[ModelProfile] = []
-    for model_id in configured:
-        profile = MODEL_PROFILES.get(model_id)
-        ordered.append(
-            profile
-            if profile is not None
-            else ModelProfile(
-                id=model_id,
-                label=model_id,
-                supports_audio=False,
-                supports_structured_output=False,
-                capability_known=False,
-                notes="Unknown model: capability metadata must be configured before use.",
-                provider=settings.ai_provider,
-            )
-        )
-    return ordered
+    return [get_profile(model_id) for model_id in configured_model_ids()]
 
 
 def configured_model_ids() -> list[str]:
-    return list(settings.allowed_models or [settings.active_default_model])
+    configured = [model_id for model_id in settings.allowed_models if model_id]
+    if configured:
+        return configured
+    return [settings.active_default_model] if settings.active_default_model else []
 
 
 def all_models() -> list[tuple[ModelProfile, bool]]:
@@ -240,6 +242,7 @@ def validate_model_for_audio(model_id: str) -> ModelProfile:
             "openai": "OPENAI_ALLOWED_MODELS",
             "openrouter": "OPENROUTER_ALLOWED_MODELS",
             "nvidia": "NVIDIA_ALLOWED_MODELS",
+            "openai-compatible": "OPENAI_COMPATIBLE_ALLOWED_MODELS",
         }.get(settings.ai_provider, "GEMINI_ALLOWED_MODELS")
         raise GeminiError(
             f"Model '{model_id}' is not enabled for provider '{settings.ai_provider}'. "

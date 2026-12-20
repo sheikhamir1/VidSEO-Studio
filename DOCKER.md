@@ -113,7 +113,7 @@ Fixed by Compose (not from `.env`): `DATA_DIR=/app/data`,
 `YOUTUBE_CLIENT_SECRETS_PATH=/app/client_secrets.json`, `YOUTUBE_TOKEN_DIR=/app/data/youtube-tokens`.
 
 Passed through (examples): `AI_PROVIDER`, `GEMINI_API_KEY`, `OPENAI_*`, `OPENROUTER_*`,
-`NVIDIA_*`, `AI_COMPAT_*`, pacing limits, chunk settings, `POSTGRES_DB/USER/PASSWORD`,
+`NVIDIA_*`, `OPENAI_COMPATIBLE_*` (generic endpoint), `AI_COMPAT_*`, pacing limits, chunk settings, `POSTGRES_DB/USER/PASSWORD`,
 `CORS_ORIGINS`, `YOUTUBE_REDIRECT_URI`, `YOUTUBE_FRONTEND_URL`. Ports
 (`POSTGRES_PORT`/`BACKEND_PORT`/`FRONTEND_PORT`) are used only for host binding.
 
