@@ -89,7 +89,7 @@ def test_build_reduce_prompts_puts_platform_rules_first(context):
     assert system.startswith("PLATFORM REQUIREMENTS")
     assert "YouTube constraints" in system
     assert "You are an expert YouTube SEO strategist" in system
-    assert user.startswith("Create a complete YouTube SEO package")
+    assert user.startswith("Act as an expert YouTube SEO Strategist")
 
 
 def test_seed_templates_are_valid_and_unique():

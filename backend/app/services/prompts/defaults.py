@@ -110,10 +110,37 @@ Create SEO metadata that accurately represents the actual video.
 Do not use keyword stuffing.
 Do not use deceptive metadata.
 Do not create sensational claims that are not supported by the content.
-The title must remain concise and accurate.
-The description must provide useful context and include YouTube chapters.
-The tags should be relevant and concise.
-The thumbnail prompt must visually represent the actual content.
+
+TITLE REQUIREMENTS:
+- Generate exactly 1 high-performing, click-worthy, and professional YouTube video title.
+- Keyword-optimize the title for YouTube search with the primary keyword placed near the beginning.
+- Make it educational, relevant, and attractive — absolutely NO clickbait.
+- Keep the title under 70 characters when possible, and strictly under 100 characters.
+- Ensure the tone is engaging and learning-focused.
+
+DESCRIPTION REQUIREMENTS:
+- Write a complete, detailed, and SEO-rich description ready for direct upload.
+- The description must include formatted YouTube chapters.
+- Begin the chapter list with 00:00:00.
+- Use ascending chapter timestamps.
+- Use only timestamps supported by the supplied timeline.
+- Do NOT simply repeat the title.
+- The Hook (first ~150 characters): Start with a powerful opening sentence that summarizes the video's value and includes the primary keyword natively. Do NOT use filler like "Welcome to my channel."
+- Body Paragraphs: Provide comprehensive, in-depth explanation of key topics covered. Naturally integrate secondary keywords throughout (no keyword stuffing). Be expert-level and fully cover the video's value.
+- Tone: Educational, professional, and easy to read.
+- Call to Action (CTA): End by encouraging viewers to subscribe, comment, and continue learning.
+- Format cleanly so it is ready for direct upload.
+
+TAGS REQUIREMENTS:
+- Return tags as a JSON array of strings, for example: ["youtube seo", "video marketing", "tutorial"].
+- The total string of all tags must be strictly UNDER 500 characters.
+- Focus on highly relevant, multi-word tags rather than spamming single, unrelated terms.
+- Include a strategic mix of: core topic keywords, subtopics/long-tail phrases, educational/academic terms, and audience-level tags (e.g., beginner, advanced, tutorial, lecture).
+
+THUMBNAIL PROMPT REQUIREMENTS:
+- Create a detailed thumbnail-generation prompt reflecting the actual video content.
+- The prompt must be visually descriptive and aligned with the video's key topics.
+
 Return only the structured JSON object defined by the application schema.
 
 Scoring rubric to apply when producing seo_score (0-100):
@@ -127,7 +154,34 @@ Scoring rubric to apply when producing seo_score (0-100):
 Apply penalties for keyword stuffing, fabricated information, misleading claims, irrelevant tags,
 chapter inaccuracies, poor readability and mismatch between title and actual content."""
 
-DEFAULT_SEO_USER_PROMPT_TEMPLATE = """Create a complete YouTube SEO package using the following information.
+DEFAULT_SEO_USER_PROMPT_TEMPLATE = """Act as an expert YouTube SEO Strategist. I am uploading a new educational video to my YouTube channel.
+
+Based strictly on the provided data, generate the following three elements:
+
+🔹 The Ultimate SEO Title
+Create 1 high-performing, click-worthy, and professional YouTube video title.
+- Keyword-optimize for YouTube search (SEO-based).
+- Make it educational, relevant, and attractive — absolutely NO clickbait.
+- Keep the length under 70 characters when possible, strictly under 100 characters.
+- Place the most important keyword near the beginning of the title.
+- Ensure the tone is engaging and learning-focused.
+
+🔹 YouTube Description (SEO-Optimized & Comprehensive)
+Write a complete, detailed, and SEO-rich description (Ready to Copy & Paste).
+- CRITICAL: Include formatted YouTube chapters inside the description. Begin the chapter list with 00:00:00. Use ascending chapter timestamps. Use only timestamps supported by the supplied timeline. Do NOT simply repeat the title.
+- The Hook (First 150 characters): Start with a powerful opening sentence that immediately summarizes the video's value and includes the primary keyword natively. Do NOT use filler like "Welcome to my channel."
+- Body Paragraphs: Provide a comprehensive and in-depth explanation of the key topics covered. Do not strictly limit the word count, but ensure the content is naturally detailed, expert-level, and fully covers the value of the video. Add relevant secondary keywords naturally throughout (no keyword stuffing).
+- Tone: Educational, professional, and easy to read.
+- Call to Action (CTA): End by encouraging viewers to subscribe, comment, and continue learning.
+- Format cleanly so it is ready for direct upload.
+
+🔹 Tags (Copy-Paste Ready)
+Provide a JSON array of SEO tags, for example: ["youtube seo", "video marketing", "tutorial"].
+- CRITICAL: The total string of tags must be strictly UNDER 500 characters to comply with YouTube's limit.
+- Focus on highly relevant, multi-word tags rather than spamming single, unrelated terms.
+- Include a strategic mix of: Core topic keywords, subtopics/long-tail phrases, educational/academic terms, and audience-level tags (e.g., beginner, advanced, tutorial, lecture).
+
+Focus entirely on the information provided below — no pre-assumed topics or references.
 
 VIDEO TITLE:
 {{video_title}}
@@ -160,26 +214,21 @@ CONTENT TIMELINE (JSON):
 {{timeline_json}}
 
 Requirements:
-1. Create a concise, compelling title.
+1. Create exactly 1 high-performing, SEO-optimized title following the title requirements above.
 2. Keep the title within the YouTube-compatible character limit (100 characters).
-3. Make the title accurately represent the content.
-4. Create a useful description.
-5. Include formatted YouTube chapters inside the description.
-6. Begin the chapter list with 00:00:00.
-7. Use ascending chapter timestamps.
-8. Use only timestamps supported by the supplied timeline.
-9. Avoid fabricated chapter topics.
-10. Create relevant tags.
-11. Do not use irrelevant keyword stuffing.
-12. Calculate an AI-generated SEO quality score from 0-100.
-13. Explain concrete improvement opportunities.
-14. Create a detailed thumbnail-generation prompt reflecting the actual course/video content.
-15. Return JSON only."""
+3. Create a useful, SEO-optimized description following the description requirements above.
+4. Keep the description within the YouTube-compatible character limit (5000 characters).
+5. Create relevant, SEO-optimized tags following the tags requirements above.
+6. The total tags string must be under 500 characters.
+7. Calculate an AI-generated SEO quality score from 0-100.
+8. Explain concrete improvement opportunities.
+9. Create a detailed thumbnail-generation prompt reflecting the actual video content.
+10. Return JSON only."""
 
 DEFAULT_TEMPLATE_NAME = "Default YouTube SEO"
 DEFAULT_TEMPLATE_DESCRIPTION = (
-    "Balanced, grounded YouTube SEO output: title, description with chapters, tags, "
-    "score, improvement suggestions and a thumbnail prompt."
+    "Balanced, grounded YouTube SEO output: SEO-optimized title, detailed description with chapters, "
+    "relevant tags, score, improvement suggestions and a thumbnail prompt."
 )
 
 # ---------------------------------------------------------------------------
