@@ -37,7 +37,7 @@ export function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
-        description="Local-first SEO generation for long-form video. The video never leaves your machine - only extracted audio chunks are sent to Gemini, one at a time."
+        description="Local-first SEO generation for long-form video. The video never leaves your machine - only extracted audio chunks are sent to the configured AI provider, one at a time."
         actions={
           <Link to={ROUTES.newAnalysis}>
             <Button variant="primary" icon={PlusCircle}>
@@ -101,7 +101,7 @@ export function DashboardPage() {
           />
 
           <Card>
-            <CardHeader title="Gemini pacing" description="Application-tracked usage." />
+            <CardHeader title="AI request pacing" description="Application-tracked usage." />
             <CardBody className="space-y-1.5 text-sm">
               {quotaQuery.isLoading && <p className="text-muted">Loading…</p>}
               {quotaQuery.data && (
@@ -137,7 +137,7 @@ export function DashboardPage() {
                 <p className="text-xs text-danger">Usage data unavailable.</p>
               )}
               <p className="pt-1 text-xs text-muted">
-                The worker sends exactly one Gemini request at a time and waits between calls, so rate
+                The worker sends exactly one AI request at a time and waits between calls, so rate
                 limits slow processing instead of breaking it.
               </p>
             </CardBody>

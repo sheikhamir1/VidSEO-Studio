@@ -53,9 +53,12 @@ to the AI provider you choose.
 
 ## AI providers
 
-One provider is active per backend process, chosen in `.env` (`AI_PROVIDER`). The same
-pipeline (upload → extract → chunk → map → timeline → reduce → validate) runs for all of them;
-only how audio/JSON are sent differs.
+The same pipeline (upload → extract → chunk → map → timeline → reduce → validate) runs for
+all providers; only how audio/JSON are sent differs. Every provider key/model list comes from
+`.env`. `AI_PROVIDER` chooses the **default** provider pre-selected in the UI. Any provider
+whose key/endpoint is configured in `.env` (and whose models are allow-listed) can be chosen
+per analysis from the New Analysis or Settings page — no backend restart is needed to switch
+between already-configured providers. Changing `.env` values still needs a backend restart.
 
 | `AI_PROVIDER` | Endpoint | Audio handling | Default model | Good to know |
 | --- | --- | --- | --- | --- |
@@ -71,7 +74,11 @@ hosted endpoints — `openai` does **not** mean GPT-specific models. Whenever yo
 different endpoint, use the generic provider below with your own base URL and model name;
 your endpoint must accept OpenAI-style chat-completions audio input (see dialect settings).
 
-**Switching provider:**
+**Choosing providers:**
+
+In the app, open **Settings → Model registry** or **New Analysis → Provider, model & template**
+and pick any configured provider and its audio model. The default is
+`AI_PROVIDER` + that provider's model. To change what is available, edit `.env`:
 
 ```bash
 # .env
@@ -90,7 +97,7 @@ OPENAI_MODEL=gpt-audio-1.5
 ```
 
 then restart the backend (`docker compose up -d --force-recreate backend`, or restart the
-local `uvicorn` process).
+local `uvicorn` process) so it re-reads `.env`.
 
 **Important for OpenAI-compatible providers:** audio is transcoded to MP3 and sent inline
 (base64), so hour-long lossless chunks are impractical. Use shorter chunks, e.g.
@@ -98,15 +105,21 @@ local `uvicorn` process).
 The app-side pacing limits (`GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_LIMIT`,
 `GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`) apply to whichever provider is active.
 
-**Model registry:** only models declared in `backend/app/services/ai/model_registry.py` with
-`supports_audio=True` and listed in the active provider's `*_ALLOWED_MODELS` can be selected —
-unknown models are blocked on purpose. To support a new model on a named provider, add a
-profile (provider, audio dialect, structured-output kind) and allow-list it. The one
-exception is the generic `openai-compatible` provider: there, the model you configure via
-`OPENAI_COMPATIBLE_MODEL`/`OPENAI_COMPATIBLE_ALLOWED_MODELS` is treated as audio-capable
-*because you declared it*, using your `OPENAI_COMPATIBLE_AUDIO_INPUT_KIND` /
+**Model registry:** the settings and new-analysis pages show every provider declared in the
+backend env (Gemini, OpenAI, OpenRouter, NVIDIA, generic OpenAI-compatible) with its configured
+state. For each configured provider the backend asks the provider's own API for its current
+model list (Gemini models API; `GET {base_url}/models` for OpenAI-style endpoints), caches it
+briefly, and shows every offered model so the user can pick any of them. Models listed in
+**that provider's** `*_ALLOWED_MODELS` or declared in
+`backend/app/services/ai/model_registry.py` come first with known audio/structured-output
+metadata; other discovered models are marked `from provider` with audio support unverified.
+If the live list cannot be loaded, the configured allow-list is shown as a fallback plus a
+warning. A model's provider is resolved and frozen into the job, so jobs can use different
+providers without a restart. The generic `openai-compatible` provider needs only
+`OPENAI_COMPATIBLE_BASE_URL` (API key optional for local servers; model list and per-job model
+selection come from discovery), using your `OPENAI_COMPATIBLE_AUDIO_INPUT_KIND` /
 `OPENAI_COMPATIBLE_STRUCTURED_KIND` dialect settings — that's the intended way to plug in
-arbitrary compatible endpoints without code changes.
+arbitrary compatible endpoints and providers without code changes.
 
 ## System architecture
 
@@ -156,13 +169,13 @@ React 18 + Vite 6 + Tailwind, Zustand (client state) + TanStack Query (server st
 | Route | Purpose |
 | --- | --- |
 | `/` | Dashboard: stats, recent jobs, system health, AI quota |
-| `/new-analysis` | Upload video, SEO context, model + template picker |
+| `/new-analysis` | Upload video, SEO context, provider + model + template picker |
 | `/processing/:jobId` | Live pipeline view (SSE): stages, chunks, event log |
 | `/jobs/:jobId` | SEO result editor, versions, timeline, config, regenerate |
 | `/jobs/:jobId/timeline` | Full searchable timeline (downloadable JSON) |
 | `/history` | Search/filter/sort all analyses |
 | `/prompt-templates` (+ editor) | Template library and editor with variable reference |
-| `/settings` | Dependency checklist, models, quota, storage/cleanup, theme |
+| `/settings` | Dependency checklist, configured providers, model registry, quota, storage/cleanup, theme |
 | `/jobs/:jobId/publish-youtube` | YouTube publish page (metadata from the job) |
 | `/jobs/:jobId/publish-youtube/videos` | Pick a video/playlist from your channel |
 
@@ -265,7 +278,7 @@ All configuration is via `.env` (copy `.env.example`). Key groups:
 | --- | --- |
 | App | `APP_ENV`, `LOG_LEVEL` |
 | Database | `DATABASE_URL` (native; Docker overrides host), `POSTGRES_DB/USER/PASSWORD`, `POSTGRES_PORT=5430` |
-| AI provider | `AI_PROVIDER` (`gemini`/`openai`/`openrouter`/`nvidia`/`mock`), `GEMINI_*`, `OPENAI_*`, `OPENROUTER_*`, `NVIDIA_*`, `AI_COMPAT_TIMEOUT_SECONDS`, `AI_COMPAT_MAX_AUDIO_MB` |
+| AI provider | `AI_PROVIDER` (default provider: `gemini`/`openai`/`openrouter`/`nvidia`/`openai-compatible`/`mock`), `GEMINI_*`, `OPENAI_*`, `OPENROUTER_*`, `NVIDIA_*`, `OPENAI_COMPATIBLE_*`, `AI_COMPAT_TIMEOUT_SECONDS`, `AI_COMPAT_MAX_AUDIO_MB` |
 | AI pacing (all providers) | `GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_LIMIT`, `GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`, `MAX_SCHEMA_REPAIR_ATTEMPTS` |
 | Processing | `CHUNK_DURATION_SECONDS` (3600 Gemini / ~600 compatible), `CHUNK_OVERLAP_SECONDS`, `MAP_MAX_TOPICS_PER_CHUNK`, `AUDIO_FORMAT`, token budgets |
 | Web/ports | `FRONTEND_PORT=8080`, `BACKEND_PORT=8000`, `CORS_ORIGINS`, `VITE_API_BASE_URL` (local only) |
@@ -286,8 +299,9 @@ All configuration is via `.env` (copy `.env.example`). Key groups:
   file itself. The SEO `thumbnail_prompt` is text you can use in an image generator — the app
   does not generate thumbnail images.
 - One global YouTube connection (single token) — switching accounts = Disconnect → Connect.
-- One AI provider per backend process (switching requires a restart); per-job provider
-  selection is not supported yet.
+- Provider keys, model allow-lists and the default provider come from `.env`; changing them
+  requires a backend restart. Selecting between already-configured providers is supported
+  per job in the UI.
 - OpenAI-compatible providers need shorter chunks (see [AI providers](#ai-providers)).
 - No built-in CI pipeline yet; tests are run manually via `make test` (below).
 

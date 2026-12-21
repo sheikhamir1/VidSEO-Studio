@@ -31,6 +31,7 @@ export const useNewAnalysisStore = create((set, get) => ({
   },
   resumable: null,
   seoContext: { ...DEFAULT_SEO_CONTEXT },
+  selectedProvider: '',
   selectedModel: '',
   selectedTemplateId: '',
   setFile: (file) => set({ file }),
@@ -45,6 +46,7 @@ export const useNewAnalysisStore = create((set, get) => ({
   setSeoContextField: (field, value) =>
     set((state) => ({ seoContext: { ...state.seoContext, [field]: value } })),
   setSeoContext: (context) => set({ seoContext: { ...DEFAULT_SEO_CONTEXT, ...context } }),
+  setSelectedProvider: (selectedProvider) => set({ selectedProvider }),
   setSelectedModel: (selectedModel) => set({ selectedModel }),
   setSelectedTemplateId: (selectedTemplateId) => set({ selectedTemplateId }),
   resetForm: () =>
@@ -52,6 +54,7 @@ export const useNewAnalysisStore = create((set, get) => ({
       file: null,
       resumable: null,
       seoContext: { ...DEFAULT_SEO_CONTEXT },
+      selectedProvider: '',
       selectedModel: '',
       selectedTemplateId: '',
     }),

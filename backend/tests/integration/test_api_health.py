@@ -29,7 +29,17 @@ async def test_system_status_never_leaks_the_api_key(client):
     assert response.status_code == 200
     data = response.json()["data"]
     assert "gemini_key_configured" in data
-    assert "gemini_api_key" not in str(data).lower()
+    serialized = str(data).lower()
+    for secret in (
+        settings.gemini_api_key,
+        settings.openai_api_key,
+        settings.openrouter_api_key,
+        settings.nvidia_api_key,
+        settings.openai_compatible_api_key,
+    ):
+        if secret:
+            assert secret.lower() not in serialized
+    assert "providers" in data
     assert data["data_dir"]
 
 
@@ -40,6 +50,8 @@ async def test_models_endpoint_reports_capabilities(client):
     profiles = {model["id"]: model for model in data["models"]}
     assert profiles[data["default_model"]]["supports_audio"] is True
     assert profiles[data["default_model"]]["is_configured"] is True
+    assert data["default_provider"] == settings.ai_provider
+    assert data.get("providers")
     # Capability metadata is never assumed: a text-only model is reported as
     # audio-incapable AND not selectable.
     text_model = profiles["gemini-3.0-text-preview"]

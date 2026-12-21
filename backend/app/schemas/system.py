@@ -30,6 +30,16 @@ class WorkerStatusRead(BaseModel):
     alive: bool
 
 
+class ProviderStatus(BaseModel):
+    id: str
+    label: str
+    configured: bool
+    is_active: bool = False
+    api_key_env: str | None = None
+    base_url_env: str | None = None
+    default_model: str = ""
+
+
 class SystemStatus(BaseModel):
     app_env: str
     app_name: str
@@ -39,7 +49,10 @@ class SystemStatus(BaseModel):
     gemini_key_configured: bool
     ai_key_configured: bool = True
     ai_provider: str
+    ai_provider_label: str | None = None
     default_model: str
+    providers: list[ProviderStatus] = Field(default_factory=list)
+    configured_providers: list[str] = Field(default_factory=list)
     worker: WorkerStatusRead | None
     data_dir: str
     disk: DiskInfo | None
@@ -58,16 +71,39 @@ class ModelProfile(BaseModel):
     provider: str = "gemini"
     audio_input_kind: str = "file_uri"
     structured_output_kind: str = "gemini_schema"
+    #: True when the model id came from the provider's live model list.
+    discovered: bool = False
     is_default: bool = False
-    #: True when the model is enabled in the active provider's allow-list.
+    #: True when the model is enabled in its provider's allow-list.
     is_configured: bool = True
+    #: True when the provider has a key/endpoint configured in env.
+    provider_configured: bool = True
+    #: True when the model may be chosen for a new analysis right now.
+    selectable: bool = False
+    provider_label: str | None = None
+
+
+class ProviderCatalogEntry(BaseModel):
+    id: str
+    label: str
+    configured: bool
+    is_active: bool = False
+    api_key_env: str | None = None
+    base_url_env: str | None = None
+    allowed_models_env: str | None = None
+    default_model: str = ""
+    models: list[ModelProfile] = Field(default_factory=list)
+    #: Error from the live model-list request, if it failed.
+    models_error: str | None = None
 
 
 class ModelsResponse(BaseModel):
     models: list[ModelProfile]
     default_model: str
-    #: Model ids that may be selected (GEMINI_ALLOWED_MODELS).
+    default_provider: str | None = None
+    #: Model ids that may be selected right now (configured providers only).
     selectable_models: list[str] = []
+    providers: list[ProviderCatalogEntry] = Field(default_factory=list)
 
 
 class QuotaResponse(BaseModel):

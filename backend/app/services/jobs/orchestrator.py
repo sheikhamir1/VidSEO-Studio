@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,8 @@ from app.repositories.prompt_templates import PromptTemplateRepository
 from app.repositories.results import SEOResultRepository
 from app.services.ai.client import GeminiClient
 from app.services.ai.map_service import GeminiMapService
-from app.services.ai.model_registry import validate_model_for_audio
+from app.services.ai.model_discovery import refresh_provider_models
+from app.services.ai.model_registry import resolve_provider, validate_model_for_audio
 from app.services.ai.rate_limiter import GeminiRateLimiter
 from app.services.ai.reduce_service import GeminiReduceService
 from app.services.ai.usage import estimate_chunk_input_tokens
@@ -70,13 +72,17 @@ class JobOrchestrator:
     def __init__(
         self,
         *,
-        client: GeminiClient,
+        client: GeminiClient | None = None,
+        client_resolver: Callable[[str], Awaitable[GeminiClient]] | None = None,
         limiter: GeminiRateLimiter,
         storage: StorageService | None = None,
         probe: MediaProbeService | None = None,
         extraction: AudioExtractionService | None = None,
     ) -> None:
+        if client is None and client_resolver is None:
+            raise ValueError("JobOrchestrator needs a client or a client_resolver")
         self.client = client
+        self.client_resolver = client_resolver
         self.limiter = limiter
         self.storage = storage or StorageService()
         self.probe = probe or MediaProbeService()
@@ -86,6 +92,14 @@ class JobOrchestrator:
         # Strong references to fire-and-forget progress tasks so the event loop
         # cannot garbage-collect them mid-flight.
         self._background_tasks: set[asyncio.Task[None]] = set()
+
+    async def _client_for(self, model_id: str, provider: str | None = None) -> GeminiClient:
+        """Return the client for the provider that owns ``model_id``."""
+        if self.client_resolver is None:
+            assert self.client is not None
+            return self.client
+        resolved = resolve_provider(model_id, provider)
+        return await self.client_resolver(resolved)
 
     # ------------------------------------------------------------------ public
     async def process_job(self, job_id: uuid.UUID) -> PipelineResult:
@@ -204,7 +218,13 @@ class JobOrchestrator:
         source = Path(job["source_path"])
         media = await self.probe.probe(source)
 
-        model_profile = validate_model_for_audio(job["selected_model"])
+        stored_provider = (job["pipeline_config"] or {}).get("provider")
+        await refresh_provider_models(
+            resolve_provider(job["selected_model"], stored_provider)
+        )
+        model_profile = validate_model_for_audio(
+            job["selected_model"], provider=stored_provider
+        )
         _ = model_profile
 
         async with session_scope() as session:
@@ -457,11 +477,14 @@ class JobOrchestrator:
                 level=EventLevel.SUCCESS,
             )
 
+        client = await self._client_for(
+            job["selected_model"], (job["pipeline_config"] or {}).get("provider")
+        )
         for chunk in pending:
             await self._check_cancel(job_id)
             async with session_scope() as session:
                 map_service = GeminiMapService(
-                    client=self.client,
+                    client=client,
                     limiter=self.limiter,
                     ai_repo=AIRequestRepository(session),
                     chunk_repo=ChunkRepository(session),
@@ -567,9 +590,12 @@ class JobOrchestrator:
             timeline=timeline,
         )
 
+        reduce_client = await self._client_for(
+            job["selected_model"], (job["pipeline_config"] or {}).get("provider")
+        )
         async with session_scope() as session:
             reduce_service = GeminiReduceService(
-                client=self.client,
+                client=reduce_client,
                 limiter=self.limiter,
                 ai_repo=AIRequestRepository(session),
                 event_repo=JobEventRepository(session),
@@ -831,6 +857,7 @@ class JobOrchestrator:
         job_id: uuid.UUID,
         prompt_template_id: uuid.UUID | None = None,
         model: str | None = None,
+        provider: str | None = None,
     ) -> uuid.UUID:
         """Create a new SEO version from the stored timeline (no media work)."""
         async with session_scope() as session:
@@ -872,7 +899,12 @@ class JobOrchestrator:
                 template_name = template.name
 
             selected_model = model or job_row.selected_model
-            validate_model_for_audio(selected_model)
+            stored_provider = (job_row.pipeline_config or {}).get("provider")
+            selected_provider = provider or stored_provider
+            await refresh_provider_models(
+                resolve_provider(selected_model, selected_provider)
+            )
+            validate_model_for_audio(selected_model, provider=selected_provider)
 
             context_values = build_seo_context_values(
                 seo_context=dict(job_row.seo_context or {}),
@@ -881,8 +913,9 @@ class JobOrchestrator:
                 timeline=timeline,
             )
 
+            reduce_client = await self._client_for(selected_model, selected_provider)
             reduce_service = GeminiReduceService(
-                client=self.client,
+                client=reduce_client,
                 limiter=self.limiter,
                 ai_repo=AIRequestRepository(session),
                 event_repo=JobEventRepository(session),

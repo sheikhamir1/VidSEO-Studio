@@ -30,13 +30,13 @@ logger = get_logger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings.ensure_data_dirs()
     logger.info(
-        "startup app=%s env=%s provider=%s model=%s data_dir=%s",
+        "startup app=%s env=%s provider=%s model=%s data_dir=%s models=%s",
         settings.app_name,
         settings.app_env,
         settings.ai_provider,
-        settings.gemini_model,
+        settings.active_default_model,
         settings.data_dir,
-        settings.gemini_allowed_models,
+        settings.allowed_models,
     )
     if not binary_available(settings.ffmpeg_binary) or not binary_available(settings.ffprobe_binary):
         logger.warning(
@@ -45,8 +45,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     if not settings.active_key_configured:
         logger.warning(
-            "ai_key_missing: API key for AI_PROVIDER=%s is not configured. "
-            "New analyses will be rejected until it is set in .env.",
+            "ai_key_missing: API key for default AI_PROVIDER=%s is not configured. "
+            "Other configured providers can still be selected in the UI.",
             settings.ai_provider,
         )
 

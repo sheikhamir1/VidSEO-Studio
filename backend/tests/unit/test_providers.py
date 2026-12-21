@@ -102,14 +102,22 @@ class TestProviderRegistry:
         assert profile.provider == provider
         assert profile.audio_input_kind == dialect
 
-    def test_openai_model_validates_only_for_openai(self, monkeypatch):
+    def test_provider_allowlists_are_validated_per_provider(self, monkeypatch):
         monkeypatch.setattr(settings, "ai_provider", "openai")
         monkeypatch.setattr(settings, "openai_allowed_models", "gpt-audio-1.5,gpt-audio-mini")
+        monkeypatch.setattr(settings, "gemini_allowed_models", "gemini-3.5-flash-lite")
         assert validate_model_for_audio("gpt-audio-1.5").supports_audio is True
+        # A model from another configured provider stays usable (per-job provider choice).
+        assert validate_model_for_audio("gemini-3.5-flash-lite").provider == "gemini"
+        # A model not allow-listed by its own provider is rejected with that env var name.
         with pytest.raises(GeminiError) as excinfo:
-            validate_model_for_audio("gemini-3.5-flash-lite")
+            validate_model_for_audio("gpt-audio-9")  # unknown OpenAI model, not allow-listed
         assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
         assert "OPENAI_ALLOWED_MODELS" in str(excinfo.value)
+        # Explicit mismatching provider is rejected.
+        with pytest.raises(GeminiError) as mismatch:
+            validate_model_for_audio("gpt-audio-1.5", provider="gemini")
+        assert mismatch.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
 
 
 class TestCompatClient:
@@ -266,6 +274,14 @@ class TestGenericCompatibleProvider:
         # No key needed for local servers; configured base URL counts.
         assert s.active_key_configured is True
 
+    def test_known_model_id_under_openai_compatible_resolves_to_compatible(self, monkeypatch):
+        monkeypatch.setattr(settings, "ai_provider", "openai-compatible")
+        monkeypatch.setattr(settings, "openai_compatible_base_url", "http://localhost:1234/v1")
+        monkeypatch.setattr(settings, "openai_compatible_allowed_models", "gpt-audio-1.5")
+        profile = validate_model_for_audio("gpt-audio-1.5", provider="openai-compatible")
+        assert profile.provider == "openai-compatible"
+        assert profile.supports_audio is True
+
     def test_user_declared_model_validates_with_configured_dialect(self, monkeypatch):
         monkeypatch.setattr(settings, "ai_provider", "openai-compatible")
         monkeypatch.setattr(settings, "openai_compatible_allowed_models", "my/custom-model")
@@ -291,12 +307,14 @@ class TestGenericCompatibleProvider:
             build_client("openai-compatible")
         assert excinfo.value.code == ErrorCode.GEMINI_NOT_CONFIGURED
 
-    def test_build_client_requires_model(self, monkeypatch):
+    def test_build_client_without_explicit_model_uses_discovered_model(self, monkeypatch):
+        monkeypatch.setattr(settings, "openai_compatible_api_key", "")
         monkeypatch.setattr(settings, "openai_compatible_base_url", "http://localhost:1234/v1")
         monkeypatch.setattr(settings, "openai_compatible_model", "")
-        with pytest.raises(GeminiError) as excinfo:
-            build_client("openai-compatible")
-        assert excinfo.value.code == ErrorCode.GEMINI_NOT_CONFIGURED
+        # Only the base URL is required; the model is chosen per job from the
+        # provider's live model list.
+        client = build_client("openai-compatible")
+        assert client.provider_name == "openai-compatible"
 
     async def test_no_authorization_header_without_key(self):
         seen_headers: list[httpx.Headers] = []

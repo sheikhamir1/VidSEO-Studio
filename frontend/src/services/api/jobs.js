@@ -55,10 +55,14 @@ export async function retryJob(jobId) {
   return { data: unwrap(response), message: unwrapMessage(response) };
 }
 
-export async function regenerateSeo(jobId, { promptTemplateId, selectedModel }) {
+export async function regenerateSeo(jobId, payload = {}) {
+  const templateId = payload.promptTemplateId ?? payload.prompt_template_id;
+  const model = payload.selectedModel ?? payload.selected_model;
+  const provider = payload.selectedProvider ?? payload.selected_provider;
   const response = await apiClient.post(`/jobs/${jobId}/regenerate`, {
-    prompt_template_id: promptTemplateId || null,
-    selected_model: selectedModel || null,
+    prompt_template_id: templateId || null,
+    selected_model: model || null,
+    selected_provider: provider || null,
   });
   return { data: unwrap(response), message: unwrapMessage(response) };
 }

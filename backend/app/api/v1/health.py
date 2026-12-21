@@ -41,7 +41,19 @@ async def ready(db: AsyncSession = Depends(get_db)) -> dict:
             "database": {"ok": database_ok, "detail": detail},
             "ffmpeg": {"ok": ffmpeg_ok},
             "ffprobe": {"ok": ffprobe_ok},
-            "gemini_key_configured": settings.active_key_configured,
-            "ai_key_configured": settings.active_key_configured,
+            "gemini_key_configured": settings.provider_key_configured("gemini"),
+            "ai_key_configured": settings.provider_key_configured(settings.ai_provider),
+            "ai_provider": settings.ai_provider,
+            "configured_providers": [
+                provider
+                for provider in (
+                    "gemini",
+                    "openai",
+                    "openrouter",
+                    "nvidia",
+                    "openai-compatible",
+                )
+                if settings.provider_key_configured(provider)
+            ],
         }
     )

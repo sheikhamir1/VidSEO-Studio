@@ -45,25 +45,62 @@ class TestValidation:
         assert profile.supports_audio is True
 
     def test_model_outside_the_allowlist_is_rejected(self, monkeypatch):
-        monkeypatch.setattr(registry, "configured_model_ids", lambda: ["gemini-3.5-flash"])
+        monkeypatch.setattr(
+            registry,
+            "configured_model_ids",
+            lambda provider=None: ["gemini-3.5-flash"] if provider == "gemini" else [],
+        )
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("gemini-2.5-flash")
         assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
         assert "GEMINI_ALLOWED_MODELS" in str(excinfo.value)
 
     def test_audio_incapable_model_is_rejected(self, monkeypatch):
-        monkeypatch.setattr(registry, "configured_model_ids", lambda: ["gemini-3.0-text-preview"])
+        monkeypatch.setattr(
+            registry,
+            "configured_model_ids",
+            lambda provider=None: ["gemini-3.0-text-preview"] if provider == "gemini" else [],
+        )
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("gemini-3.0-text-preview")
         assert excinfo.value.code == ErrorCode.GEMINI_AUDIO_UNSUPPORTED
         assert "audio" in str(excinfo.value).lower()
 
     def test_unknown_model_capability_is_rejected(self, monkeypatch):
-        monkeypatch.setattr(registry, "configured_model_ids", lambda: ["totally-made-up-model"])
+        monkeypatch.setattr(
+            registry,
+            "configured_model_ids",
+            lambda provider=None: ["totally-made-up-model"] if provider == "gemini" else [],
+        )
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("totally-made-up-model")
         assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
         assert "capabilit" in str(excinfo.value).lower()
+
+    def test_model_from_another_configured_provider_is_accepted(self, monkeypatch):
+        monkeypatch.setattr(
+            registry,
+            "configured_model_ids",
+            lambda provider=None: ["gpt-audio-1.5"] if provider == "openai" else [],
+        )
+        profile = validate_model_for_audio("gpt-audio-1.5")
+        assert profile.provider == "openai"
+
+    def test_explicit_provider_mismatch_is_rejected(self):
+        with pytest.raises(GeminiError) as excinfo:
+            validate_model_for_audio("gpt-audio-1.5", provider="gemini")
+        assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
+
+    def test_catalog_lists_every_provider(self):
+        providers = {entry["id"]: entry for entry in registry.provider_catalog()}
+        for provider in registry.PROVIDER_ORDER:
+            assert provider in providers
+            assert providers[provider]["label"]
+
+    def test_resolve_provider_uses_registry_profile(self):
+        assert registry.resolve_provider("gpt-audio-1.5") == "openai"
+        assert registry.resolve_provider("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning") == "nvidia"
+        assert registry.resolve_provider("gemini-3.5-flash-lite") == "gemini"
 
 
 class TestUiPayload:
@@ -72,9 +109,10 @@ class TestUiPayload:
         assert entries["gemini-3.5-flash"] is True
         # Known but not enabled: shown as unavailable rather than hidden.
         assert entries["gemini-3.0-text-preview"] is False
-        # Configured models come first so the UI can render them in order.
+        # Configured models from every provider come first so the UI can render them.
         ordered = [profile.id for profile, is_configured in all_models() if is_configured]
-        assert ordered == configured_model_ids()
+        for model_id in configured_model_ids():
+            assert model_id in ordered
 
     def test_to_dict_exposes_selection_flags(self):
         profile = get_profile("gemini-3.5-flash")

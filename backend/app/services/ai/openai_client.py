@@ -160,7 +160,7 @@ class OpenAICompatibleClient:
         audio_file: UploadedFile | None = None,
         thinking_level: str | None = None,
     ) -> StructuredResponse:
-        profile = get_profile(model)
+        profile = get_profile(model, self._provider)
         dialect = (
             profile.audio_input_kind
             if profile.capability_known

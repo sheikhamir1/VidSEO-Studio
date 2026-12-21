@@ -14,7 +14,7 @@ const STAGE_ORDER = [
   { key: 'VALIDATION', label: 'Validation', status: JOB_STATUS.VALIDATING, detail: 'FFprobe metadata + audio stream check' },
   { key: 'EXTRACTION', label: 'Audio extraction', status: JOB_STATUS.EXTRACTING, detail: 'FFmpeg → FLAC 16 kHz mono' },
   { key: 'CHUNKING', label: 'Chunking', status: JOB_STATUS.CHUNKING, detail: '60-minute windows with 60 s overlap' },
-  { key: 'MAPPING', label: 'AI mapping', status: JOB_STATUS.MAPPING, detail: 'One Gemini call per chunk, sequential' },
+  { key: 'MAPPING', label: 'AI mapping', status: JOB_STATUS.MAPPING, detail: 'One AI call per chunk, sequential' },
   { key: 'REDUCTION', label: 'SEO generation', status: JOB_STATUS.REDUCING, detail: 'Single Reduce call over the merged timeline' },
 ];
 

@@ -104,6 +104,7 @@ export function JobDetailPage() {
       await regenerateMutation.mutateAsync({
         prompt_template_id: regenerateTemplateId || job.prompt_template_id,
         selected_model: job.selected_model,
+        selected_provider: job.pipeline_config?.provider,
       });
       pushToast({
         variant: 'success',

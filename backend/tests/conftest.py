@@ -84,6 +84,17 @@ async def _engine_per_test() -> AsyncIterator[None]:
         await dispose_engine()
 
 
+@pytest.fixture(autouse=True)
+def _isolated_model_discovery(monkeypatch):
+    """Tests never call real provider model-list endpoints."""
+    from app.services.ai import model_discovery
+
+    monkeypatch.setattr(settings, "model_discovery_enabled", False)
+    model_discovery.clear_model_cache()
+    yield
+    model_discovery.clear_model_cache()
+
+
 @pytest.fixture
 def tmp_data_dir(tmp_path: Path) -> Path:
     """Isolated DATA_DIR for tests that touch storage."""

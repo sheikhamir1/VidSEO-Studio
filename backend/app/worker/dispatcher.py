@@ -19,7 +19,7 @@ from app.services.storage import StorageService
 
 logger = get_logger(__name__)
 
-_client: GeminiClient | None = None
+_clients: dict[str, GeminiClient] = {}
 _limiter: GeminiRateLimiter | None = None
 _lock = asyncio.Lock()
 
@@ -44,12 +44,17 @@ class RepositoryHistory:
             return await AIRequestRepository(session).tokens_since(since)
 
 
-async def get_client() -> GeminiClient:
-    global _client
+async def get_client(provider: str | None = None) -> GeminiClient:
+    """Return a cached client for one provider.
+
+    Every configured provider gets its own client, so a job can use any
+    provider whose key is present without restarting the backend.
+    """
+    key = (provider or settings.ai_provider).strip().lower()
     async with _lock:
-        if _client is None:
-            _client = build_client()
-    return _client
+        if key not in _clients:
+            _clients[key] = build_client(key)
+        return _clients[key]
 
 
 async def get_limiter() -> GeminiRateLimiter:
@@ -66,7 +71,8 @@ def get_storage() -> StorageService:
 
 async def get_orchestrator() -> JobOrchestrator:
     return JobOrchestrator(
-        client=await get_client(),
+        client=None,
+        client_resolver=get_client,
         limiter=await get_limiter(),
         storage=get_storage(),
     )
@@ -74,7 +80,7 @@ async def get_orchestrator() -> JobOrchestrator:
 
 async def reset_ai_runtime() -> None:
     """Reset cached AI singletons (used on shutdown and by tests)."""
-    global _client, _limiter
-    _client = None
+    global _clients, _limiter
+    _clients = {}
     _limiter = None
     logger.debug("ai_runtime_reset provider=%s", settings.ai_provider)

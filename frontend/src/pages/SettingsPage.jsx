@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import DependencyChecklist from '../components/settings/DependencyChecklist';
 import ModelSelector from '../components/settings/ModelSelector';
@@ -16,6 +16,7 @@ import { PRODUCT_NAME } from '../constants';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useJobsQuery } from '../queries/jobs';
 import { useModelsQuery, useQuotaQuery, useSystemStatusQuery } from '../queries/system';
+import { useNewAnalysisStore } from '../stores/newAnalysisStore';
 import { formatDateTime } from '../utils/format';
 
 /**
@@ -29,12 +30,36 @@ export function SettingsPage() {
   const modelsQuery = useModelsQuery();
   const quotaQuery = useQuotaQuery();
   const jobsQuery = useJobsQuery({ page: 1, pageSize: 1 });
-  const [preferredModel, setPreferredModel] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const selectedProvider = useNewAnalysisStore((state) => state.selectedProvider);
+  const setSelectedProvider = useNewAnalysisStore((state) => state.setSelectedProvider);
+  const selectedModel = useNewAnalysisStore((state) => state.selectedModel);
+  const setSelectedModel = useNewAnalysisStore((state) => state.setSelectedModel);
 
   const status = statusQuery.data;
-  const selectedModel = preferredModel || status?.default_model || '';
+  const providers = modelsQuery.data?.providers || [];
+  const defaultProvider = modelsQuery.data?.default_provider || status?.ai_provider || '';
   const recentJob = useMemo(() => jobsQuery.data?.items?.[0] || null, [jobsQuery.data]);
+
+  useEffect(() => {
+    if (!modelsQuery.data || selectedProvider) return;
+    const catalog = modelsQuery.data.providers || [];
+    const preferredDefault = modelsQuery.data.default_provider || status?.ai_provider || 'gemini';
+    const fallback =
+      catalog.find((entry) => entry.id === preferredDefault && entry.configured) ||
+      catalog.find((entry) => entry.configured) ||
+      catalog.find((entry) => entry.id === preferredDefault) ||
+      preferredDefault;
+    setSelectedProvider(fallback);
+  }, [modelsQuery.data, status?.ai_provider, selectedProvider, setSelectedProvider]);
+
+  const configuredProviderLabels = useMemo(
+    () =>
+      (status?.providers || [])
+        .filter((provider) => provider.configured)
+        .map((provider) => provider.label),
+    [status],
+  );
 
   const refreshAll = async () => {
     setRefreshing(true);
@@ -46,7 +71,7 @@ export function SettingsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Settings"
-        description={`Runtime status for ${PRODUCT_NAME}. Pipeline limits and the Gemini key come from the backend environment file, so there is nothing to configure in the browser.`}
+        description={`Runtime status for ${PRODUCT_NAME}. Pipeline limits and AI provider keys come from the backend environment file, so there is nothing to configure in the browser.`}
         actions={
           <Button variant="outline" icon={RefreshCw} isLoading={refreshing} onClick={refreshAll}>
             Re-check
@@ -72,8 +97,19 @@ export function SettingsPage() {
               items={[
                 { label: 'Application', value: status?.app_name || PRODUCT_NAME },
                 { label: 'Environment', value: status?.app_env || '—', mono: true },
-                { label: 'AI provider', value: status?.ai_provider || '—', mono: true },
+                {
+                  label: 'Default provider',
+                  value: status?.ai_provider_label
+                    ? `${status.ai_provider_label} (${status.ai_provider})`
+                    : status?.ai_provider || '—',
+                },
                 { label: 'Default model', value: status?.default_model || '—', mono: true },
+                {
+                  label: 'Configured providers',
+                  value: configuredProviderLabels.length
+                    ? configuredProviderLabels.join(', ')
+                    : 'none',
+                },
                 { label: 'Data directory', value: status?.data_dir || '—', mono: true },
                 {
                   label: 'Worker',
@@ -108,18 +144,23 @@ export function SettingsPage() {
         <Card>
           <CardHeader
             title="Model registry"
-            description="Pick the model used for new analyses (stored per job, not globally)."
+            description="Pick the provider and model used for new analyses (stored per job, not globally)."
           />
           <CardBody>
             <ModelSelector
-              models={modelsQuery.data?.models || []}
+              providers={providers}
+              provider={selectedProvider}
               value={selectedModel}
-              onChange={setPreferredModel}
-              defaultModel={modelsQuery.data?.default_model}
+              defaultProvider={defaultProvider}
+              onProviderChange={(providerId) => {
+                setSelectedProvider(providerId);
+                setSelectedModel('');
+              }}
+              onModelChange={setSelectedModel}
               isLoading={modelsQuery.isLoading}
             />
             <p className="mt-3 text-xs text-muted">
-              Changing the selection here only affects the value pre-filled on the New Analysis page; existing
+              Changing the selection here pre-fills the provider and model on the New Analysis page; existing
               analyses keep the model they were created with.
             </p>
           </CardBody>

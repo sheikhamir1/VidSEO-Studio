@@ -41,6 +41,7 @@ class SEOContextInput(BaseModel):
 
 class JobCreateRequest(BaseModel):
     upload_id: uuid.UUID
+    selected_provider: str | None = Field(default=None, max_length=40)
     selected_model: str = Field(min_length=1, max_length=120)
     prompt_template_id: uuid.UUID
     seo_context: SEOContextInput = Field(default_factory=SEOContextInput)

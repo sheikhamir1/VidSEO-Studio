@@ -27,7 +27,12 @@ from app.repositories.prompt_templates import PromptTemplateRepository
 from app.repositories.results import SEOResultRepository
 from app.repositories.uploads import UploadRepository
 from app.schemas.job import JobCreateRequest, PreflightEstimate
-from app.services.ai.model_registry import validate_model_for_audio
+from app.services.ai.model_discovery import refresh_provider_models
+from app.services.ai.model_registry import (
+    require_provider_configured,
+    resolve_provider,
+    validate_model_for_audio,
+)
 from app.services.ai.usage import estimate_chunk_input_tokens
 from app.services.media.chunking import count_chunks
 from app.services.prompts.defaults import MAP_SYSTEM_PROMPT
@@ -48,13 +53,14 @@ async def _require_job(db: AsyncSession, job_id: uuid.UUID):
     return job
 
 
-def _pipeline_config(model: str, seo_context: dict) -> dict:
+def _pipeline_config(model: str, seo_context: dict, provider: str | None = None) -> dict:
     """Freeze the settings used by this job so old jobs stay reproducible."""
     return {
         "chunk_duration_seconds": settings.chunk_duration_seconds,
         "chunk_overlap_seconds": settings.chunk_overlap_seconds,
         "audio_format": settings.audio_format,
         "gemini_min_interval_seconds": settings.gemini_min_interval_seconds,
+        "provider": provider or resolve_provider(model),
         "model": model,
         "language": seo_context.get("content_language", "auto"),
         "max_topics_per_chunk": settings.map_max_topics_per_chunk,
@@ -188,7 +194,15 @@ async def create_job(
         )
     # Validate the template before any expensive processing starts.
     validate_template_variables(template.user_prompt_template)
-    validate_model_for_audio(payload.selected_model)
+    # Make sure the provider's live model list is cached so any offered model
+    # can be selected, not only the env allow-list.
+    await refresh_provider_models(
+        resolve_provider(payload.selected_model, payload.selected_provider)
+    )
+    model_profile = validate_model_for_audio(
+        payload.selected_model, provider=payload.selected_provider
+    )
+    require_provider_configured(model_profile.provider)
 
     seo_context = payload.seo_context.model_dump()
     storage = StorageService()
@@ -206,7 +220,7 @@ async def create_job(
         system_prompt_snapshot=template.system_prompt,
         user_prompt_template_snapshot=template.user_prompt_template,
         pipeline_config={
-            **_pipeline_config(payload.selected_model, seo_context),
+            **_pipeline_config(payload.selected_model, seo_context, model_profile.provider),
             "client_request_id": payload.client_request_id,
         },
         seo_context=seo_context,
@@ -218,6 +232,7 @@ async def create_job(
         message=f"Analysis queued for '{job.original_filename}' using {template.name}",
         stage=JobStage.PENDING.value,
         payload={
+            "provider": model_profile.provider,
             "model": payload.selected_model,
             "prompt_template": template.name,
             "seo_context": seo_context,
@@ -230,6 +245,7 @@ async def create_job(
             "id": job.id,
             "status": job.status,
             "original_filename": job.original_filename,
+            "selected_provider": model_profile.provider,
             "selected_model": job.selected_model,
             "prompt_template_name_snapshot": job.prompt_template_name_snapshot,
         },
@@ -502,7 +518,10 @@ async def regenerate_seo(
     template_id = body.get("prompt_template_id")
     model = body.get("selected_model")
     if model:
-        validate_model_for_audio(model)
+        provider = body.get("selected_provider") or (job.pipeline_config or {}).get("provider")
+        await refresh_provider_models(resolve_provider(model, provider))
+        profile = validate_model_for_audio(model, provider=provider)
+        require_provider_configured(profile.provider)
 
     from app.worker.dispatcher import get_orchestrator
 
@@ -511,6 +530,7 @@ async def regenerate_seo(
         job_id=job_id,
         prompt_template_id=uuid.UUID(str(template_id)) if template_id else None,
         model=model,
+        provider=body.get("selected_provider"),
     )
     return success(
         {"job_id": job_id, "result_id": result_id},

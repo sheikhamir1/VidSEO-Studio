@@ -13,7 +13,14 @@ from app.core.security import disk_usage
 from app.repositories.ai_requests import AIRequestRepository
 from app.repositories.jobs import JobRepository
 from app.repositories.workers import WorkerStateRepository
-from app.services.ai.model_registry import all_models, configured_model_ids, default_model
+from app.services.ai.model_discovery import refresh_configured_models
+from app.services.ai.model_registry import (
+    all_models,
+    default_model,
+    default_provider,
+    provider_catalog,
+    provider_label,
+)
 from app.services.ai.usage import estimate_chunk_input_tokens
 from app.services.media.ffmpeg_runner import binary_available
 from app.services.prompts.defaults import MAP_SYSTEM_PROMPT
@@ -81,10 +88,29 @@ class SystemService:
                 "detail": "available" if ffprobe_ok else "FFprobe is not installed or not on PATH.",
             },
             # The API key itself is never returned - only whether it is configured.
-            "gemini_key_configured": settings.active_key_configured,
-            "ai_key_configured": settings.active_key_configured,
+            # ``gemini_key_configured`` reflects Gemini specifically; the active
+            # provider's state is in ``ai_key_configured`` and every provider is
+            # listed in ``providers`` so the UI never hardcodes Gemini.
+            "gemini_key_configured": settings.provider_key_configured("gemini"),
+            "ai_key_configured": settings.provider_key_configured(settings.ai_provider),
             "ai_provider": settings.ai_provider,
+            "ai_provider_label": provider_label(settings.ai_provider),
             "default_model": default_model(),
+            "providers": [
+                {
+                    "id": provider["id"],
+                    "label": provider["label"],
+                    "configured": provider["configured"],
+                    "is_active": provider["is_active"],
+                    "api_key_env": provider["api_key_env"],
+                    "base_url_env": provider["base_url_env"],
+                    "default_model": provider["default_model"],
+                }
+                for provider in provider_catalog()
+            ],
+            "configured_providers": [
+                provider["id"] for provider in provider_catalog() if provider["configured"]
+            ],
             "worker": worker_payload,
             "data_dir": str(settings.data_dir),
             "disk": disk,
@@ -93,14 +119,48 @@ class SystemService:
         }
 
     async def models(self) -> dict[str, Any]:
+        # Ask configured providers for their live model lists (cached, safe on failure).
+        await refresh_configured_models()
         default = default_model()
+        active = default_provider()
+        providers = provider_catalog()
+
+        # Flat list (kept for compatibility) with provider-aware flags.
+        models: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+        for provider in providers:
+            for model in provider["models"]:
+                key = (model["provider"], model["id"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                models.append(model)
+        for profile, is_configured in all_models():
+            key = (profile.provider, profile.id)
+            if key in seen:
+                continue
+            seen.add(key)
+            models.append(
+                {
+                    **profile.to_dict(
+                        is_default=profile.id == default and profile.provider == active,
+                        is_configured=is_configured,
+                        provider_configured=settings.provider_key_configured(profile.provider),
+                    ),
+                    "provider_label": provider_label(profile.provider),
+                }
+            )
+
         return {
-            "models": [
-                profile.to_dict(is_default=profile.id == default, is_configured=is_configured)
-                for profile, is_configured in all_models()
-            ],
+            "models": models,
             "default_model": default,
-            "selectable_models": configured_model_ids(),
+            "default_provider": active,
+            "selectable_models": [
+                model["id"]
+                for model in models
+                if model.get("supports_audio") and model.get("is_configured")
+            ],
+            "providers": providers,
         }
 
     # ------------------------------------------------------------------- quota

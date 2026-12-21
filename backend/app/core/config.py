@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     )
     ai_compat_timeout_seconds: float = 600.0
     ai_compat_max_audio_mb: float = 25.0
+    # Ask each configured provider for its live model list (cached briefly).
+    model_discovery_enabled: bool = True
+    model_discovery_timeout_seconds: float = 10.0
     # Generic OpenAI-compatible provider: ANY endpoint speaking the OpenAI
     # chat-completions dialect (LM Studio, Ollama, vLLM, hosted gateways...).
     # The presets above are just defaults for those hosted APIs; this block
@@ -156,8 +159,8 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
-    @property
-    def allowed_models(self) -> list[str]:
+    # ------------------------------------------------------ per-provider helpers
+    def provider_allowed_models(self, provider: str) -> list[str]:
         raw = {
             "openai": self.openai_allowed_models,
             "openrouter": self.openrouter_allowed_models,
@@ -165,48 +168,62 @@ class Settings(BaseSettings):
             "openai-compatible": (
                 self.openai_compatible_allowed_models or self.openai_compatible_model
             ),
-        }.get(self.ai_provider, self.gemini_allowed_models)
+        }.get(provider, self.gemini_allowed_models if provider in ("gemini", "mock") else "")
         return [m.strip() for m in raw.split(",") if m.strip()]
 
-    @property
-    def active_default_model(self) -> str:
+    def provider_default_model(self, provider: str) -> str:
         return {
             "openai": self.openai_model,
             "openrouter": self.openrouter_model,
             "nvidia": self.nvidia_model,
             "openai-compatible": self.openai_compatible_model,
-        }.get(self.ai_provider, self.gemini_model)
+        }.get(provider, self.gemini_model if provider in ("gemini", "mock") else "")
 
-    @property
-    def active_api_key(self) -> str:
+    def provider_api_key(self, provider: str) -> str:
         return {
             "openai": self.openai_api_key,
             "openrouter": self.openrouter_api_key,
             "nvidia": self.nvidia_api_key,
             "openai-compatible": self.openai_compatible_api_key,
-        }.get(self.ai_provider, self.gemini_api_key)
+        }.get(provider, self.gemini_api_key)
 
-    @property
-    def active_base_url(self) -> str:
+    def provider_base_url(self, provider: str) -> str:
         return {
             "openai": self.openai_base_url,
             "openrouter": self.openrouter_base_url,
             "nvidia": self.nvidia_base_url,
             "openai-compatible": self.openai_compatible_base_url,
-        }.get(self.ai_provider, "")
+        }.get(provider, "")
+
+    def provider_key_configured(self, provider: str) -> bool:
+        if provider == "mock":
+            return True
+        if provider == "openai-compatible":
+            # Only the base URL is required: the model list can be discovered
+            # from GET {base_url}/models and the user picks one in the UI.
+            return bool(self.openai_compatible_base_url)
+        return bool(self.provider_api_key(provider))
+
+    @property
+    def allowed_models(self) -> list[str]:
+        return self.provider_allowed_models(self.ai_provider)
+
+    @property
+    def active_default_model(self) -> str:
+        return self.provider_default_model(self.ai_provider)
+
+    @property
+    def active_api_key(self) -> str:
+        return self.provider_api_key(self.ai_provider)
+
+    @property
+    def active_base_url(self) -> str:
+        return self.provider_base_url(self.ai_provider)
 
     @property
     def active_key_configured(self) -> bool:
-        """Whether the active provider is usable (key-wise) for status UIs.
-
-        For the generic compatible provider the key is optional (many local
-        servers ignore it), so a configured base URL counts as configured.
-        """
-        if self.ai_provider == "mock":
-            return True
-        if self.ai_provider == "openai-compatible":
-            return bool(self.openai_compatible_base_url)
-        return bool(self.active_api_key)
+        """Whether the active (default) provider is usable for status UIs."""
+        return self.provider_key_configured(self.ai_provider)
 
     @property
     def jobs_dir(self) -> Path:

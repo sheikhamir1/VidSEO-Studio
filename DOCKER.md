@@ -117,7 +117,10 @@ Passed through (examples): `AI_PROVIDER`, `GEMINI_API_KEY`, `OPENAI_*`, `OPENROU
 `CORS_ORIGINS`, `YOUTUBE_REDIRECT_URI`, `YOUTUBE_FRONTEND_URL`. Ports
 (`POSTGRES_PORT`/`BACKEND_PORT`/`FRONTEND_PORT`) are used only for host binding.
 
-Switching AI provider = edit `.env` (`AI_PROVIDER` + key/model) → recreate backend:
+`AI_PROVIDER` + its key/model select the **default** provider and model. Any provider whose
+key/endpoint is present in `.env` can be picked per analysis in the UI (Settings → Model
+registry or New Analysis) without restarting the backend. After changing `.env` (keys,
+model allow-lists, or the default provider), recreate the backend so it re-reads the file:
 
 ```bash
 docker compose up -d --force-recreate backend

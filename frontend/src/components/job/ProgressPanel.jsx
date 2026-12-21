@@ -67,7 +67,7 @@ export function ProgressPanel({ job, lastProgress, connected }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
           <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-          1 Gemini request at a time (rate-limit safe)
+          1 AI request at a time (rate-limit safe)
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Clock className="h-3.5 w-3.5" aria-hidden="true" />

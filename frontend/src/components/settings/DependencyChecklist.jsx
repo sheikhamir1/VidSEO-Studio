@@ -29,7 +29,7 @@ const CHECKS = [
   },
 ];
 
-const KEY_ENV = {
+const PROVIDER_KEY_ENV = {
   gemini: 'GEMINI_API_KEY',
   openai: 'OPENAI_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
@@ -37,42 +37,73 @@ const KEY_ENV = {
   'openai-compatible': 'OPENAI_COMPATIBLE_BASE_URL',
 };
 
+/** Provider rows are built from the backend status so every configured
+ * provider appears dynamically - never a hardcoded Gemini-only row. */
+function providerRows(status) {
+  const providers = status?.providers;
+  if (Array.isArray(providers) && providers.length) {
+    return providers.map((provider) => {
+      if (provider.id === 'mock') {
+        return {
+          key: `provider:${provider.id}`,
+          label: 'AI provider (mock - deterministic offline mode)',
+          ok: true,
+          detail: null,
+          fix: '',
+        };
+      }
+      const keyEnv = provider.api_key_env || PROVIDER_KEY_ENV[provider.id] || 'AI_API_KEY';
+      const isCompatible = provider.id === 'openai-compatible';
+      const label = isCompatible
+        ? `OpenAI-compatible endpoint ${provider.configured ? 'configured' : 'not configured'}`
+        : `${provider.label} API key ${provider.configured ? 'configured' : 'missing'}`;
+      const fix = isCompatible
+        ? 'echo "OPENAI_COMPATIBLE_BASE_URL=http://localhost:1234/v1" >> .env   # then restart the backend'
+        : `echo "${keyEnv}=your-key" >> .env   # then restart the backend`;
+      return {
+        key: `provider:${provider.id}`,
+        label,
+        ok: Boolean(provider.configured),
+        detail: provider.configured
+          ? null
+          : isCompatible
+            ? 'Set OPENAI_COMPATIBLE_BASE_URL in .env (API key only if needed) and restart the backend.'
+            : `Set ${keyEnv} in .env and restart the backend.`,
+        fix,
+      };
+    });
+  }
+  // Fallback for older backend payloads.
+  const provider = status?.ai_provider || 'gemini';
+  const keyEnv = PROVIDER_KEY_ENV[provider] || 'AI_API_KEY';
+  const ok = Boolean(status?.ai_key_configured);
+  return [
+    {
+      key: 'ai_key_configured',
+      label: `${provider} API key ${ok ? 'configured' : 'missing'}`,
+      ok,
+      detail: ok ? null : `Set ${keyEnv} in .env and restart the backend.`,
+      fix: `echo "${keyEnv}=your-key" >> .env   # then restart the backend`,
+    },
+  ];
+}
+
 export function DependencyChecklist({ status, isLoading }) {
   if (isLoading) return <LoadingBlock label="Checking dependencies…" />;
 
-  const provider = status?.ai_provider || 'gemini';
-  const keyEnv = KEY_ENV[provider] || 'AI_API_KEY';
-  const providerCheck =
-    provider === 'mock'
-      ? {
-          key: 'ai_key_configured',
-          label: 'AI provider (mock — deterministic offline mode)',
-          fix: '',
-        }
-      : {
-          key: 'ai_key_configured',
-          label:
-            provider === 'openai-compatible'
-              ? 'OpenAI-compatible endpoint configured'
-              : `${keyEnv} configured`,
-          fix:
-            provider === 'openai-compatible'
-              ? 'echo "OPENAI_COMPATIBLE_BASE_URL=http://localhost:1234/v1" >> .env   # then restart the backend'
-              : `echo "${keyEnv}=your-key" >> .env   # then restart the backend`,
-        };
-
-  const rows = [...CHECKS, providerCheck].map((check) => {
+  const baseRows = CHECKS.map((check) => {
     const value = status?.[check.key];
     const ok = typeof value === 'object' ? Boolean(value?.ok) : Boolean(value);
     const detail = typeof value === 'object' ? value?.detail : null;
     return { ...check, ok, detail };
   });
+  const rows = [...baseRows, ...providerRows(status)];
 
   return (
     <Card>
       <CardHeader
         title="Setup checklist"
-        description="The pipeline needs FFmpeg, a reachable database and an AI provider key."
+        description="The pipeline needs FFmpeg, a reachable database and at least one configured AI provider."
         actions={
           <Link to={ROUTES.newAnalysis}>
             <Button variant="ghost" size="xs">
@@ -102,19 +133,21 @@ export function DependencyChecklist({ status, isLoading }) {
               {!row.ok && (
                 <div className="mt-2 space-y-2">
                   {row.detail && <p className="text-xs text-danger">{row.detail}</p>}
-                  <div className="flex items-center gap-2">
-                    <code className="mono flex-1 overflow-x-auto rounded border border-border bg-surface-2 px-2 py-1 text-xs">
-                      {row.fix}
-                    </code>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      icon={Copy}
-                      onClick={() => navigator.clipboard?.writeText(row.fix)}
-                    >
-                      Copy
-                    </Button>
-                  </div>
+                  {row.fix && (
+                    <div className="flex items-center gap-2">
+                      <code className="mono flex-1 overflow-x-auto rounded border border-border bg-surface-2 px-2 py-1 text-xs">
+                        {row.fix}
+                      </code>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        icon={Copy}
+                        onClick={() => navigator.clipboard?.writeText(row.fix)}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
             </li>

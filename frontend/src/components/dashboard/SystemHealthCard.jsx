@@ -22,13 +22,24 @@ const Indicator = ({ ok, label, detail }) => (
   </li>
 );
 
-/** Backend, database, FFmpeg and Gemini-key readiness at a glance. */
+/** Backend, database, FFmpeg and AI-provider readiness at a glance. */
 export function SystemHealthCard({ status, isLoading, error }) {
+  const providers = Array.isArray(status?.providers) && status.providers.length
+    ? status.providers
+    : [
+        {
+          id: status?.ai_provider || 'gemini',
+          label: 'AI provider',
+          configured: Boolean(status?.ai_key_configured ?? status?.gemini_key_configured),
+          api_key_env: 'AI_API_KEY',
+        },
+      ];
+
   return (
     <Card>
       <CardHeader
         title="System readiness"
-        description="Everything runs locally except the Gemini calls."
+        description="Everything runs locally except the AI provider calls."
         actions={
           <Link to={ROUTES.settings}>
             <Button variant="ghost" size="xs">
@@ -71,19 +82,32 @@ export function SystemHealthCard({ status, isLoading, error }) {
                 label="FFprobe"
                 detail={status.ffprobe?.ok ? 'available' : status.ffprobe?.detail || 'not found on PATH'}
               />
-              <Indicator
-                ok={status.gemini_key_configured}
-                label="Gemini API key"
-                detail={status.gemini_key_configured ? 'configured' : 'missing GEMINI_API_KEY'}
-              />
+              {providers.map((provider) => (
+                <Indicator
+                  key={provider.id}
+                  ok={provider.configured}
+                  label={
+                    provider.id === 'mock'
+                      ? 'AI provider (mock)'
+                      : provider.id === 'openai-compatible'
+                        ? `${provider.label} endpoint`
+                        : `${provider.label}`
+                  }
+                  detail={
+                    provider.configured
+                      ? 'configured'
+                      : `missing ${provider.api_key_env || 'API key'}`
+                  }
+                />
+              ))}
             </ul>
 
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
               <Badge variant="neutral" mono>
-                provider: {status.ai_provider}
+                default provider: {status.ai_provider_label || status.ai_provider}
               </Badge>
               <Badge variant="neutral" mono>
-                model: {status.default_model}
+                default model: {status.default_model}
               </Badge>
               <Badge variant="neutral" mono>
                 env: {status.app_env}

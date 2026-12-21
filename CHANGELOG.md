@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- Provider-aware model registry: Settings and New Analysis list every provider from the
+  backend env with its configured state and allow-listed models. Any configured provider
+  can be selected per job (the provider is frozen into the job); `AI_PROVIDER` is the
+  default. The backend builds/caches a client per provider and resolves a model's provider
+  from the registry.
+- Settings and dashboard checks list every provider dynamically instead of a hardcoded
+  Gemini key row, and show which providers are configured.
+- Fixed horizontal overflow on the New Analysis page when a long video filename is shown.
+
 ## [0.1.0] - 2026-12-21
 
 First MVP release — local-first AI YouTube SEO generation and publishing.

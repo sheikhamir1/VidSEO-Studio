@@ -7,8 +7,8 @@ import ProgressBar from '../ui/ProgressBar';
 import { LoadingBlock } from '../ui/Spinner';
 
 /**
- * Application-tracked Gemini usage: what this app has sent today, paced by the
- * configured limits. It is explicitly not a claim about Google's own quota.
+ * Application-tracked AI usage: what this app has sent today, paced by the
+ * configured limits. It is explicitly not a claim about the provider's quota.
  */
 export function QuotaPanel({ quota, isLoading }) {
   if (isLoading) return <LoadingBlock label="Loading quota…" />;
@@ -76,7 +76,7 @@ export function QuotaPanel({ quota, isLoading }) {
         <p className="flex items-start gap-1.5 text-xs text-muted">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           Minimum interval between requests: {quota.min_interval_seconds}s. The worker sends exactly
-          one Gemini request at a time, so hitting a limit simply slows processing instead of failing
+          one AI request at a time, so hitting a limit simply slows processing instead of failing
           a job.
         </p>
       </CardBody>

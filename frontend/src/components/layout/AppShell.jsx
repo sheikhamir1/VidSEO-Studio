@@ -15,8 +15,8 @@ export function AppShell() {
           <Outlet />
         </main>
         <footer className="border-t border-border px-4 py-4 text-center text-xs text-muted sm:px-6">
-          Runs entirely on your machine. Video files are never uploaded to Gemini - only extracted
-          audio chunks are sent.
+          Runs entirely on your machine. Video files are never uploaded to the AI provider - only
+          extracted audio chunks are sent.
         </footer>
       </div>
       <ToastViewport />

@@ -43,6 +43,8 @@ export function NewAnalysisPage() {
   const seoContext = useNewAnalysisStore((state) => state.seoContext);
   const setSeoContextField = useNewAnalysisStore((state) => state.setSeoContextField);
   const seoContextPayload = useNewAnalysisStore((state) => state.seoContextPayload);
+  const selectedProvider = useNewAnalysisStore((state) => state.selectedProvider);
+  const setSelectedProvider = useNewAnalysisStore((state) => state.setSelectedProvider);
   const selectedModel = useNewAnalysisStore((state) => state.selectedModel);
   const setSelectedModel = useNewAnalysisStore((state) => state.setSelectedModel);
   const selectedTemplateId = useNewAnalysisStore((state) => state.selectedTemplateId);
@@ -67,24 +69,65 @@ export function NewAnalysisPage() {
     if (stored?.uploadId) setResumable(stored);
   }, [setResumable]);
 
+  const providers = useMemo(() => modelsQuery.data?.providers || [], [modelsQuery.data]);
+  const selectedProviderData = useMemo(
+    () => providers.find((provider) => provider.id === selectedProvider) || null,
+    [providers, selectedProvider],
+  );
+
+  // Pick a sensible default provider: the env default when configured,
+  // otherwise the first configured provider, otherwise the env default.
   useEffect(() => {
-    if (!selectedModel && modelsQuery.data?.default_model) {
-      setSelectedModel(modelsQuery.data.default_model);
+    if (!modelsQuery.data || selectedProvider) return;
+    const configured = providers.filter((provider) => provider.configured);
+    const fallback =
+      providers.find(
+        (provider) => provider.id === modelsQuery.data.default_provider && provider.configured,
+      ) ||
+      configured[0] ||
+      providers.find((provider) => provider.id === modelsQuery.data.default_provider) ||
+      providers[0];
+    if (fallback) setSelectedProvider(fallback.id);
+  }, [modelsQuery.data, providers, selectedProvider, setSelectedProvider]);
+
+  // Keep the model within the selected provider's selectable models.
+  useEffect(() => {
+    if (!modelsQuery.data || !selectedProviderData) return;
+    const selectable = (selectedProviderData.models || []).filter((model) => model.selectable);
+    if (!selectable.length) {
+      if (selectedModel) setSelectedModel('');
+      return;
     }
-  }, [modelsQuery.data, selectedModel, setSelectedModel]);
+    if (!selectable.some((model) => model.id === selectedModel)) {
+      const fallback =
+        selectable.find((model) => model.is_default) ||
+        selectable.find((model) => model.id === modelsQuery.data.default_model) ||
+        selectable[0];
+      setSelectedModel(fallback.id);
+    }
+  }, [modelsQuery.data, selectedProviderData, selectedModel, setSelectedModel]);
+
+  const providerOptions = useMemo(
+    () =>
+      providers.map((provider) => ({
+        value: provider.id,
+        label: `${provider.label}${provider.is_active ? ' (default)' : ''}${
+          provider.configured ? '' : ' - not configured'
+        }`,
+        disabled: !provider.configured || !(provider.models || []).some((model) => model.selectable),
+      })),
+    [providers],
+  );
 
   const modelOptions = useMemo(
     () =>
-      (modelsQuery.data?.models || [])
-        // Only models that accept audio *and* are enabled in
-        // GEMINI_ALLOWED_MODELS can be chosen: anything else would be rejected
-        // by the backend, so it must never appear as a selectable option.
-        .filter((model) => model.supports_audio && model.is_configured)
+      (selectedProviderData?.models || [])
+        .filter((model) => model.selectable)
         .map((model) => ({
           value: model.id,
           label: `${model.label}${model.is_default ? ' (default)' : ''}`,
         })),
-    [modelsQuery.data],
+    [selectedProviderData],
   );
 
   const templateOptions = useMemo(
@@ -178,6 +221,7 @@ export function NewAnalysisPage() {
     try {
       const response = await createJobMutation.mutateAsync({
         upload_id: completedSession.id,
+        selected_provider: selectedProvider || undefined,
         selected_model: selectedModel,
         prompt_template_id: selectedTemplateId,
         seo_context: seoContextPayload(),
@@ -203,13 +247,17 @@ export function NewAnalysisPage() {
   const uploadComplete = uploadState.status === 'completed' && completedSession;
   const uploading = ['uploading', 'paused'].includes(uploadState.status);
   const canStart = Boolean(file) && !uploading && !uploadComplete;
-  const canSubmit = Boolean(uploadComplete) && Boolean(selectedModel) && Boolean(selectedTemplateId);
+  const canSubmit =
+    Boolean(uploadComplete) &&
+    Boolean(selectedProvider) &&
+    Boolean(selectedModel) &&
+    Boolean(selectedTemplateId);
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="New analysis"
-        description="Pick a long-form video, optionally describe the content, and the pipeline runs locally: FFprobe → FFmpeg → chunking → Gemini Map (one request at a time) → Reduce → validated SEO."
+        description="Pick a long-form video, optionally describe the content, and the pipeline runs locally: FFprobe → FFmpeg → chunking → AI Map (one request at a time) → Reduce → validated SEO."
       />
 
       {resumable && !uploading && !uploadComplete && (
@@ -224,8 +272,8 @@ export function NewAnalysisPage() {
         />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader
               title="1. Video file"
@@ -292,18 +340,30 @@ export function NewAnalysisPage() {
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card>
-            <CardHeader title="3. Model & template" description="Both are frozen into the job." />
+            <CardHeader title="3. Provider, model & template" description="All are frozen into the job." />
             <CardBody className="space-y-4">
               <Select
-                label="Gemini model"
+                label="AI provider"
+                options={providerOptions}
+                value={selectedProvider}
+                placeholder={modelsQuery.isLoading ? 'Loading providers…' : 'Choose a provider'}
+                onChange={(event) => {
+                  setSelectedProvider(event.target.value);
+                  setSelectedModel('');
+                }}
+                disabled={modelsQuery.isLoading || uploading}
+                hint="Providers are enabled by their key in the backend env file. The OpenAI-compatible provider needs only a base URL and connects to any compatible endpoint."
+              />
+              <Select
+                label="Model"
                 options={modelOptions}
                 value={selectedModel}
                 placeholder={modelsQuery.isLoading ? 'Loading models…' : 'Choose a model'}
                 onChange={(event) => setSelectedModel(event.target.value)}
-                disabled={modelsQuery.isLoading || uploading}
-                hint="Only models that accept audio input are listed."
+                disabled={!selectedProviderData?.configured || modelsQuery.isLoading || uploading}
+                hint="Models come from the selected provider's own model list, so you can pick any model it offers."
               />
               <Select
                 label="Prompt template"
@@ -340,10 +400,10 @@ export function NewAnalysisPage() {
                 </p>
               )}
 
-              {uploadComplete && (!selectedModel || !selectedTemplateId) && (
+              {uploadComplete && (!selectedProvider || !selectedModel || !selectedTemplateId) && (
                 <p className="flex items-start gap-1.5 text-xs text-warning">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  Choose a model and a prompt template.
+                  Choose a configured provider, a model and a prompt template.
                 </p>
               )}
 
@@ -362,13 +422,13 @@ export function NewAnalysisPage() {
                 <li>1. FFprobe validates the file and finds the audio stream.</li>
                 <li>2. FFmpeg extracts FLAC audio (mono, 16 kHz) locally.</li>
                 <li>3. Audio is chunked into 60-minute overlapping windows.</li>
-                <li>4. Each chunk is mapped by Gemini - one request at a time.</li>
+                <li>4. Each chunk is mapped by the selected AI provider - one request at a time.</li>
                 <li>5. Timestamps are rebased onto the video timeline and deduplicated.</li>
                 <li>6. One Reduce call produces the SEO metadata, which is validated before saving.</li>
               </ol>
               <p className="mt-3 text-xs text-muted">
-                Entirely local. The original video is never uploaded to Gemini, and processing can be
-                cancelled at any point without losing completed chunks.
+                Entirely local. The original video is never uploaded to the AI provider, and processing
+                can be cancelled at any point without losing completed chunks.
               </p>
             </CardBody>
           </Card>

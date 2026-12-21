@@ -34,7 +34,7 @@ export function FilePicker({ file, onSelect, onClear, disabled = false }) {
   };
 
   return (
-    <div>
+    <div className="min-w-0">
       <div
         onDragOver={(event) => {
           event.preventDefault();
@@ -81,7 +81,8 @@ export function FilePicker({ file, onSelect, onClear, disabled = false }) {
           Choose video file
         </Button>
         <p className="text-[11px] text-muted">
-          The original video never leaves this machine - only extracted audio chunks are sent to Gemini.
+          The original video never leaves this machine - only extracted audio chunks are sent to the
+          configured AI provider.
         </p>
       </div>
 
@@ -92,8 +93,8 @@ export function FilePicker({ file, onSelect, onClear, disabled = false }) {
       )}
 
       {file && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-md border border-border bg-surface-2 px-3 py-2">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="mt-3 flex min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-surface-2 px-3 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <FileVideo className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{file.name}</p>

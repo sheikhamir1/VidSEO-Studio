@@ -336,13 +336,6 @@ def build_client(provider: str | None = None) -> GeminiClient:
     if resolved in ("openai", "openrouter", "nvidia", "openai-compatible"):
         from app.services.ai.openai_client import OpenAICompatibleClient
 
-        if resolved == "openai-compatible" and not settings.openai_compatible_model:
-            raise GeminiError(
-                "OPENAI_COMPATIBLE_MODEL is not configured. Set it (and "
-                "OPENAI_COMPATIBLE_BASE_URL) in .env for your endpoint's model name.",
-                code=ErrorCode.GEMINI_NOT_CONFIGURED,
-                http_status=503,
-            )
         keys = {
             "openai": settings.openai_api_key,
             "openrouter": settings.openrouter_api_key,
@@ -367,7 +360,8 @@ def build_client(provider: str | None = None) -> GeminiClient:
     if resolved == "gemini":
         return RealGeminiClient()
     raise GeminiError(
-        f"Unknown AI_PROVIDER '{resolved}'. Use gemini, mock, openai, openrouter or nvidia.",
+        f"Unknown AI_PROVIDER '{resolved}'. Use gemini, mock, openai, openrouter, "
+        "nvidia or openai-compatible.",
         code=ErrorCode.GEMINI_NOT_CONFIGURED,
         http_status=503,
     )
