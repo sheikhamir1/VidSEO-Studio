@@ -102,6 +102,18 @@ class TestValidation:
         assert registry.resolve_provider("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning") == "nvidia"
         assert registry.resolve_provider("gemini-3.5-flash-lite") == "gemini"
 
+    def test_resolve_provider_honors_matching_explicit_provider(self):
+        assert registry.resolve_provider("gpt-audio-1.5", provider="openai") == "openai"
+
+    def test_validate_model_for_audio_accepts_matching_explicit_provider(self, monkeypatch):
+        monkeypatch.setattr(
+            registry,
+            "configured_model_ids",
+            lambda provider=None: ["gpt-audio-1.5"] if provider == "openai" else [],
+        )
+        profile = validate_model_for_audio("gpt-audio-1.5", provider="openai")
+        assert profile.provider == "openai"
+
 
 class TestUiPayload:
     def test_all_models_marks_unconfigured_profiles(self):

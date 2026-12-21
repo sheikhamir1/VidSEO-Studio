@@ -222,10 +222,9 @@ class JobOrchestrator:
         await refresh_provider_models(
             resolve_provider(job["selected_model"], stored_provider)
         )
-        model_profile = validate_model_for_audio(
+        validate_model_for_audio(
             job["selected_model"], provider=stored_provider
         )
-        _ = model_profile
 
         async with session_scope() as session:
             repo = JobRepository(session)
