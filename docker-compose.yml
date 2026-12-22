@@ -80,6 +80,9 @@ services:
       AI_COMPAT_MAX_AUDIO_MB: ${AI_COMPAT_MAX_AUDIO_MB:-25}
       WORKER_STALE_SECONDS: ${WORKER_STALE_SECONDS:-120}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Plain-text file log (rotated at 20k lines: app.log, app1.log, app2.log...)
+      # shared with native development via the bind mount below.
+      LOG_DIR: /app/logs
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required in .env - fixed frontend port 8080, no fallback}
       YOUTUBE_REDIRECT_URI: ${YOUTUBE_REDIRECT_URI:?YOUTUBE_REDIRECT_URI is required in .env - fixed backend port 8000, no fallback}
       YOUTUBE_FRONTEND_URL: ${YOUTUBE_FRONTEND_URL:?YOUTUBE_FRONTEND_URL is required in .env - fixed frontend port 8080, no fallback}
@@ -89,6 +92,7 @@ services:
       - "127.0.0.1:${BACKEND_PORT:?BACKEND_PORT is required in .env - fixed host port 8000, no fallback}:8000"
     volumes:
       - ./data:/app/data
+      - ./logs:/app/logs
       - ./client_secrets.json:/app/client_secrets.json:ro
     healthcheck:
       test:

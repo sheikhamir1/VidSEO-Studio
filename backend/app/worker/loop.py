@@ -162,11 +162,36 @@ class WorkerLoop:
 
     async def _process(self, job_id: uuid.UUID) -> None:
         await self._write_heartbeat(WorkerStatus.BUSY, current_stage=JobStatus.VALIDATING.value)
+        heartbeat_task = asyncio.create_task(
+            self._heartbeat_job(job_id), name=f"job-heartbeat-{job_id}"
+        )
         try:
             result = await self.orchestrator.process_job(job_id)
             logger.info("job_finished job_id=%s status=%s", job_id, result.status)
         except Exception as exc:
             logger.error("job_processing_error job_id=%s error=%s", job_id, exc, exc_info=True)
+        finally:
+            heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await heartbeat_task
+
+    async def _heartbeat_job(self, job_id: uuid.UUID) -> None:
+        """Refresh the job's ``last_heartbeat_at`` while a long stage runs.
+
+        A single Gemini call can outlast ``worker_stale_seconds`` with no other
+        writes to the job row; without this the stale-job recovery would mark a
+        perfectly healthy job as QUEUED mid-flight.
+        """
+        interval = max(5.0, float(settings.worker_heartbeat_seconds))
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                async with session_scope() as session:
+                    await JobRepository(session).touch_heartbeat(job_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("job_heartbeat_failed job_id=%s error=%s", job_id, str(exc)[:200])
 
     # ---------------------------------------------------------------- heartbeat
     async def _write_heartbeat(

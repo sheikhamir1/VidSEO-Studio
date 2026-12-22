@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     app_name: str = "YouTube SEO Studio"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
+    # Plain-text file log (rotated at log_max_lines lines, app1.log, app2.log...).
+    # None -> <repo root>/logs/app.log. Set LOG_DIR to override.
+    log_dir: str | None = None
+    log_max_lines: int = 20_000
     debug: bool = False
     enable_docs: bool = True
 
@@ -113,6 +117,10 @@ class Settings(BaseSettings):
     worker_error_backoff_max_seconds: float = 30.0
     worker_stale_seconds: int = 120
     worker_id: str = "worker-1"
+    # How often the in-flight job's heartbeat is refreshed while long-running
+    # stages (e.g. a single Gemini call) are in flight, so recovery does not
+    # mistake a busy job for a dead one. Must stay well below worker_stale_seconds.
+    worker_heartbeat_seconds: float = 15.0
     upload_part_size_mb: int = 32
     stale_upload_hours: int = 24
     ffmpeg_binary: str = "ffmpeg"

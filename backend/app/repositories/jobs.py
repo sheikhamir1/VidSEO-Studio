@@ -165,13 +165,22 @@ class JobRepository:
         )
 
     async def stale_running_jobs(self, *, stale_seconds: int) -> list[Job]:
-        """Jobs in a running state whose heartbeat is older than the threshold."""
+        """Jobs in a running state whose heartbeat is older than the threshold.
+
+        Locks the rows (``FOR UPDATE SKIP LOCKED``) so that two backend
+        processes sharing one database cannot both recover the same job and
+        emit duplicate JOB_RECOVERED events. Call inside a transaction.
+        """
         cutoff = utcnow() - timedelta(seconds=stale_seconds)
-        stmt = select(Job).where(
-            and_(
-                Job.status.in_(ACTIVE_JOB_STATUSES),
-                or_(Job.last_heartbeat_at.is_(None), Job.last_heartbeat_at < cutoff),
+        stmt = (
+            select(Job)
+            .where(
+                and_(
+                    Job.status.in_(ACTIVE_JOB_STATUSES),
+                    or_(Job.last_heartbeat_at.is_(None), Job.last_heartbeat_at < cutoff),
+                )
             )
+            .with_for_update(skip_locked=True)
         )
         return list((await self.session.execute(stmt)).scalars().all())
 

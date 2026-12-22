@@ -15,14 +15,24 @@ export function EventLog({ events = [], historical = [], onLoadMore, hasMore = f
   const containerRef = useRef(null);
 
   const lines = useMemo(() => {
-    const seen = new Set();
-    const merged = [...historical, ...events].filter((event) => {
-      const key = `${event.created_at}-${event.message}-${event.chunk_index ?? ''}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
+    // Merge REST history (oldest first) with live SSE events, de-duplicate by
+    // the database id when present (same event seen via both paths), and sort
+    // chronologically so the log reads top-to-bottom, oldest first.
+    const byKey = new Map();
+    for (const event of [...historical, ...events]) {
+      if (!event) continue;
+      const key =
+        event.id != null
+          ? `id:${event.id}`
+          : `${event.created_at}|${event.message}|${event.chunk_index ?? ''}`;
+      if (!byKey.has(key)) byKey.set(key, event);
+    }
+    return [...byKey.values()].sort((a, b) => {
+      const seqA = a.sequence_number ?? Number.MAX_SAFE_INTEGER;
+      const seqB = b.sequence_number ?? Number.MAX_SAFE_INTEGER;
+      if (seqA !== seqB) return seqA - seqB;
+      return String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''));
     });
-    return merged;
   }, [events, historical]);
 
   useEffect(() => {
@@ -47,7 +57,7 @@ export function EventLog({ events = [], historical = [], onLoadMore, hasMore = f
         <div className="flex items-center gap-2">
           {hasMore && (
             <Button variant="ghost" size="xs" onClick={onLoadMore} isLoading={isLoadingMore}>
-              Load earlier
+              Load more
             </Button>
           )}
           <Button

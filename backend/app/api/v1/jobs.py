@@ -630,6 +630,8 @@ async def stream_events(
                     after_id = event.id
                     emitted = True
                     data = {
+                        "id": event.id,
+                        "sequence_number": event.sequence_number,
                         "event": event.event_type,
                         "level": event.level,
                         "stage": event.stage,

@@ -238,7 +238,7 @@ export function ProcessingPage() {
           />
           <CardBody>
             <EventLog
-              events={[...events].reverse()}
+              events={events}
               historical={historicalEvents}
               hasMore={hasMoreEvents}
               isLoadingMore={eventsQuery.isFetching && eventsPage > 1}

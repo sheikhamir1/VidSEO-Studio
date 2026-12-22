@@ -27,6 +27,7 @@ postgres_data/
 
 # Logs
 *.log
+logs/
 
 # OS / editor
 .DS_Store
