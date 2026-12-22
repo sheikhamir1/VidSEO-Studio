@@ -302,3 +302,57 @@ async def test_non_retryable_auth_error_fails_immediately(runtime):
             max_retries=8,
         )
     assert calls["count"] == 1, "authentication failures must never be retried"
+
+
+async def test_non_retryable_model_gone_error_fails_immediately(runtime):
+    from app.services.ai.inference import run_inference
+
+    calls = {"count": 0}
+
+    class GoneBoom(Exception):
+        status_code = 410
+
+    async def _call(attempt: int):
+        calls["count"] += 1
+        raise GoneBoom("nvidia API error (410)")
+
+    runtime.min_interval_seconds = 0
+    with pytest.raises(Exception):
+        await run_inference(
+            call=_call,
+            phase="MAP",
+            model="microsoft/phi-4-multimodal-instruct",
+            estimated_input_tokens=1000,
+            job_id=uuid.uuid4(),
+            ai_repo=FakeAIRequestRepo(),
+            limiter=runtime,
+            max_retries=8,
+        )
+    assert calls["count"] == 1, "HTTP 410 (model gone) must not be retried"
+
+
+async def test_unknown_status_fails_fast(runtime):
+    from app.services.ai.inference import run_inference
+
+    calls = {"count": 0}
+
+    class WeirdBoom(Exception):
+        status_code = 418
+
+    async def _call(attempt: int):
+        calls["count"] += 1
+        raise WeirdBoom("something unexpected")
+
+    runtime.min_interval_seconds = 0
+    with pytest.raises(Exception):
+        await run_inference(
+            call=_call,
+            phase="MAP",
+            model="gemini-3.5-flash",
+            estimated_input_tokens=1000,
+            job_id=uuid.uuid4(),
+            ai_repo=FakeAIRequestRepo(),
+            limiter=runtime,
+            max_retries=8,
+        )
+    assert calls["count"] == 1, "unclassified statuses must fail fast, not stall"

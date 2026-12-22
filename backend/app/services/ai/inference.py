@@ -1,7 +1,7 @@
 """Shared inference flow: pacing, request logging, retries and backoff.
 
-Every Gemini call in the application goes through :func:`run_inference` so that
-pacing, quota accounting and error classification can never drift apart.
+Every AI call in the application goes through :func:`run_inference` so that
+    pacing, quota accounting and error classification can never drift apart.
 """
 
 from __future__ import annotations
@@ -94,7 +94,7 @@ async def run_inference(
             if log_record is not None and ai_repo is not None:
                 await ai_repo.finish_failure(
                     log_record.id,
-                    status="RATE_LIMITED" if code == ErrorCode.GEMINI_RATE_LIMIT else "FAILED",
+                    status="RATE_LIMITED" if code == ErrorCode.AI_RATE_LIMIT else "FAILED",
                     error_code=code,
                     error_message=str(exc)[:500],
                     http_status_code=status,
@@ -124,7 +124,8 @@ async def run_inference(
                 retry_after=outcome.retry_after,
             )
             logger.warning(
-                "gemini_retry attempt=%s code=%s delay=%.1fs message=%s",
+                "ai_retry model=%s attempt=%s code=%s delay=%.1fs message=%s",
+                model,
                 attempt,
                 code,
                 delay,
@@ -132,6 +133,12 @@ async def run_inference(
             )
             import asyncio
 
+            if should_abort and should_abort():
+                raise GeminiError(
+                    "Inference aborted because the job was canceled.",
+                    code=ErrorCode.JOB_CANCELED,
+                    http_status=409,
+                )
             await asyncio.sleep(delay)
             continue
 
@@ -149,7 +156,7 @@ async def run_inference(
                 latency_ms=latency_ms,
             )
         logger.info(
-            "gemini_request_success phase=%s attempt=%s latency_ms=%.0f tokens=%s",
+            "ai_request_success phase=%s attempt=%s latency_ms=%.0f tokens=%s",
             phase,
             attempt,
             latency_ms,
@@ -159,7 +166,7 @@ async def run_inference(
 
     raise GeminiError(
         "AI request failed after all retry attempts.",
-        code=ErrorCode.GEMINI_TRANSIENT_ERROR,
+        code=ErrorCode.AI_TRANSIENT_ERROR,
         details={"last_error": str(last_error)[:400] if last_error else None},
     )
 
@@ -173,18 +180,18 @@ def _wrap_error(code: str, status: int | None, message: str, attempt: int) -> Ge
     )
 
     details = {"message": message[:500], "attempts": attempt}
-    if code == ErrorCode.GEMINI_RATE_LIMIT:
+    if code == ErrorCode.AI_RATE_LIMIT:
         return GeminiRateLimitError("AI rate limit persisted after retry attempts.", details=details)
-    if code == ErrorCode.GEMINI_AUTH_ERROR:
+    if code == ErrorCode.AI_AUTH_ERROR:
         return GeminiAuthError(
             "AI authentication failed. Check the configured provider API key in your .env file.",
             details=details,
         )
-    if code == ErrorCode.GEMINI_SAFETY_BLOCK:
+    if code == ErrorCode.AI_SAFETY_BLOCK:
         return GeminiSafetyBlockError(
             "The AI provider refused to process this content (safety block).", details=details
         )
-    if code == ErrorCode.GEMINI_SCHEMA_ERROR:
+    if code == ErrorCode.AI_SCHEMA_ERROR:
         return GeminiSchemaError("The AI provider returned data that failed validation.", details=details)
     return GeminiError(
         "AI request failed.",

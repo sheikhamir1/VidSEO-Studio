@@ -94,22 +94,24 @@ def classify_exception(exc: Exception) -> tuple[str, int | None, bool]:
     text = f"{exc.__class__.__name__}: {exc}".lower()
 
     if status_code == 429 or "rate limit" in text or "quota" in text or "resource_exhausted" in text:
-        return ErrorCode.GEMINI_RATE_LIMIT, status_code or 429, True
+        return ErrorCode.AI_RATE_LIMIT, status_code or 429, True
     if status_code in (500, 502, 503, 504):
-        return ErrorCode.GEMINI_TRANSIENT_ERROR, status_code, True
+        return ErrorCode.AI_TRANSIENT_ERROR, status_code, True
     if "timeout" in text or "deadline" in text:
-        return ErrorCode.GEMINI_TRANSIENT_ERROR, status_code, True
+        return ErrorCode.AI_TRANSIENT_ERROR, status_code, True
     if "connection" in text or "reset" in text or "unavailable" in text:
-        return ErrorCode.GEMINI_TRANSIENT_ERROR, status_code, True
+        return ErrorCode.AI_TRANSIENT_ERROR, status_code, True
     if status_code in (401, 403) or "api key" in text or "unauthenticated" in text or "permission" in text:
-        return ErrorCode.GEMINI_AUTH_ERROR, status_code or 401, False
-    if status_code == 404 or "not found" in text or "invalid model" in text:
-        return ErrorCode.GEMINI_MODEL_UNSUPPORTED, status_code or 404, False
+        return ErrorCode.AI_AUTH_ERROR, status_code or 401, False
+    if status_code in (404, 410) or "not found" in text or "invalid model" in text or "no longer available" in text:
+        return ErrorCode.AI_MODEL_UNSUPPORTED, status_code or 404, False
     if "safety" in text or "blocked" in text or "prohibited" in text:
-        return ErrorCode.GEMINI_SAFETY_BLOCK, status_code, False
+        return ErrorCode.AI_SAFETY_BLOCK, status_code, False
     if status_code == 400 or "invalid argument" in text:
-        return ErrorCode.GEMINI_REQUEST_INVALID, status_code or 400, False
-    return ErrorCode.GEMINI_TRANSIENT_ERROR, status_code, True
+        return ErrorCode.AI_REQUEST_INVALID, status_code or 400, False
+    # Unknown statuses (and any 4xx not classified above) are client
+    # problems: fail fast instead of stalling the job on long retries.
+    return ErrorCode.AI_TRANSIENT_ERROR, status_code, False
 
 
 def retry_after_seconds(exc: Exception) -> float | None:
@@ -149,8 +151,8 @@ class RealGeminiClient:
         self.api_key = api_key or settings.gemini_api_key
         if not self.api_key:
             raise GeminiError(
-                "Gemini API key is not configured. Set GEMINI_API_KEY in your .env file.",
-                code=ErrorCode.GEMINI_NOT_CONFIGURED,
+                "Gemini API key is not configured. Set AI_API_KEY in your .env file.",
+                code=ErrorCode.AI_NOT_CONFIGURED,
                 http_status=503,
             )
         self._client = None
@@ -167,7 +169,7 @@ class RealGeminiClient:
         except ImportError as exc:  # pragma: no cover - dependency missing
             raise GeminiError(
                 "The google-genai package is not installed. Run: pip install google-genai",
-                code=ErrorCode.GEMINI_NOT_CONFIGURED,
+                code=ErrorCode.AI_NOT_CONFIGURED,
                 http_status=503,
             ) from exc
         self._client = genai.Client(api_key=self.api_key)
@@ -187,7 +189,7 @@ class RealGeminiClient:
             raise GeminiError(
                 "The audio chunk could not be uploaded to the Gemini Files API.",
                 details=str(exc)[:500],
-                code=ErrorCode.GEMINI_FILE_UPLOAD_ERROR if code else code,
+                code=ErrorCode.AI_FILE_UPLOAD_ERROR if code else code,
                 http_status=status or 502,
             ) from exc
 
@@ -216,13 +218,13 @@ class RealGeminiClient:
                 raise GeminiError(
                     "Gemini could not process the uploaded audio chunk.",
                     details={"file": file.name, "state": state},
-                    code=ErrorCode.GEMINI_FILE_UPLOAD_ERROR,
+                    code=ErrorCode.AI_FILE_UPLOAD_ERROR,
                 )
             await asyncio.sleep(settings.gemini_file_poll_seconds)
         raise GeminiError(
             "Timed out waiting for the Gemini file to become active.",
             details={"file": file.name},
-            code=ErrorCode.GEMINI_FILE_UPLOAD_ERROR,
+            code=ErrorCode.AI_FILE_UPLOAD_ERROR,
         )
 
     async def generate_structured(
@@ -297,7 +299,7 @@ class RealGeminiClient:
         if not text:
             raise GeminiError(
                 "Gemini returned an empty response.",
-                code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                code=ErrorCode.AI_SCHEMA_ERROR,
             )
         cleaned = text.strip()
         if cleaned.startswith("```"):
@@ -309,7 +311,7 @@ class RealGeminiClient:
             raise GeminiError(
                 "Gemini did not return valid JSON.",
                 details=cleaned[:800],
-                code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                code=ErrorCode.AI_SCHEMA_ERROR,
             ) from exc
 
     @staticmethod
@@ -362,6 +364,6 @@ def build_client(provider: str | None = None) -> GeminiClient:
     raise GeminiError(
         f"Unknown AI_PROVIDER '{resolved}'. Use gemini, mock, openai, openrouter, "
         "nvidia or openai-compatible.",
-        code=ErrorCode.GEMINI_NOT_CONFIGURED,
+        code=ErrorCode.AI_NOT_CONFIGURED,
         http_status=503,
     )

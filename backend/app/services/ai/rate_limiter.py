@@ -201,9 +201,9 @@ class GeminiRateLimiter:
         if self.rpd_limit and today_requests >= self.rpd_limit:
             raise GeminiRateLimitError(
                 "The configured daily Gemini request budget has been reached. "
-                "Increase GEMINI_RPD_LIMIT or wait until the next day.",
+                "Increase AI_RPD_LIMIT or wait until the next day.",
                 details={"requests_today": today_requests, "rpd_limit": self.rpd_limit},
-                code=ErrorCode.GEMINI_RATE_LIMIT,
+                code=ErrorCode.AI_RATE_LIMIT,
             )
 
         wait_seconds, reason = max(waits, key=lambda item: item[0])

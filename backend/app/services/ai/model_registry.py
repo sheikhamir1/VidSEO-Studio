@@ -206,10 +206,10 @@ PROVIDER_ORDER: tuple[str, ...] = (
 PROVIDER_INFO: dict[str, dict[str, str | None]] = {
     "gemini": {
         "label": "Google Gemini",
-        "api_key_env": "GEMINI_API_KEY",
+        "api_key_env": "AI_API_KEY",
         "base_url_env": None,
-        "allowed_models_env": "GEMINI_ALLOWED_MODELS",
-        "default_model_env": "GEMINI_MODEL",
+        "allowed_models_env": "AI_ALLOWED_MODELS",
+        "default_model_env": "AI_MODEL",
     },
     "openai": {
         "label": "OpenAI",
@@ -255,7 +255,7 @@ def provider_label(provider: str) -> str:
 
 def allowed_models_env(provider: str) -> str:
     return str(
-        PROVIDER_INFO.get(provider, {}).get("allowed_models_env") or "GEMINI_ALLOWED_MODELS"
+        PROVIDER_INFO.get(provider, {}).get("allowed_models_env") or "AI_ALLOWED_MODELS"
     )
 
 
@@ -457,7 +457,7 @@ def validate_model_for_audio(model_id: str, provider: str | None = None) -> Mode
     if provider and provider.strip().lower() != resolved_provider:
         raise GeminiError(
             f"Model '{model_id}' belongs to provider '{resolved_provider}', not '{provider}'.",
-            code=ErrorCode.GEMINI_MODEL_UNSUPPORTED,
+            code=ErrorCode.AI_MODEL_UNSUPPORTED,
             http_status=422,
         )
 
@@ -466,7 +466,7 @@ def validate_model_for_audio(model_id: str, provider: str | None = None) -> Mode
         raise GeminiError(
             f"Model '{model_id}' is not offered by provider '{resolved_provider}'. "
             f"Pick a model from the provider's model list or add it to {env_name} in .env.",
-            code=ErrorCode.GEMINI_MODEL_UNSUPPORTED,
+            code=ErrorCode.AI_MODEL_UNSUPPORTED,
             http_status=422,
         )
 
@@ -475,13 +475,13 @@ def validate_model_for_audio(model_id: str, provider: str | None = None) -> Mode
     if not profile.capability_known and not discovered:
         raise GeminiError(
             f"Model '{model_id}' has unknown capabilities. Configure capability metadata before use.",
-            code=ErrorCode.GEMINI_MODEL_UNSUPPORTED,
+            code=ErrorCode.AI_MODEL_UNSUPPORTED,
             http_status=422,
         )
     if not profile.supports_audio:
         raise GeminiError(
             "Audio input not supported by the selected model.",
-            code=ErrorCode.GEMINI_AUDIO_UNSUPPORTED,
+            code=ErrorCode.AI_AUDIO_UNSUPPORTED,
             http_status=422,
         )
     return profile
@@ -511,7 +511,7 @@ def require_provider_configured(provider: str) -> None:
         )
     raise GeminiError(
         message,
-        code=ErrorCode.GEMINI_NOT_CONFIGURED,
+        code=ErrorCode.AI_NOT_CONFIGURED,
         http_status=503,
         details={"provider": resolved, "key_env": key_env, "base_url_env": base_env},
     )

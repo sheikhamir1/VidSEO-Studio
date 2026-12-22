@@ -42,16 +42,16 @@ class ErrorCode:
     JOB_QUEUE_UNAVAILABLE = "JOB_QUEUE_UNAVAILABLE"
 
     # Gemini
-    GEMINI_NOT_CONFIGURED = "GEMINI_NOT_CONFIGURED"
-    GEMINI_MODEL_UNSUPPORTED = "GEMINI_MODEL_UNSUPPORTED"
-    GEMINI_AUDIO_UNSUPPORTED = "GEMINI_AUDIO_UNSUPPORTED"
-    GEMINI_AUTH_ERROR = "GEMINI_AUTH_ERROR"
-    GEMINI_RATE_LIMIT = "GEMINI_RATE_LIMIT"
-    GEMINI_TRANSIENT_ERROR = "GEMINI_TRANSIENT_ERROR"
-    GEMINI_SCHEMA_ERROR = "GEMINI_SCHEMA_ERROR"
-    GEMINI_SAFETY_BLOCK = "GEMINI_SAFETY_BLOCK"
-    GEMINI_FILE_UPLOAD_ERROR = "GEMINI_FILE_UPLOAD_ERROR"
-    GEMINI_REQUEST_INVALID = "GEMINI_REQUEST_INVALID"
+    AI_NOT_CONFIGURED = "AI_NOT_CONFIGURED"
+    AI_MODEL_UNSUPPORTED = "AI_MODEL_UNSUPPORTED"
+    AI_AUDIO_UNSUPPORTED = "AI_AUDIO_UNSUPPORTED"
+    AI_AUTH_ERROR = "AI_AUTH_ERROR"
+    AI_RATE_LIMIT = "AI_RATE_LIMIT"
+    AI_TRANSIENT_ERROR = "AI_TRANSIENT_ERROR"
+    AI_SCHEMA_ERROR = "AI_SCHEMA_ERROR"
+    AI_SAFETY_BLOCK = "AI_SAFETY_BLOCK"
+    AI_FILE_UPLOAD_ERROR = "AI_FILE_UPLOAD_ERROR"
+    AI_REQUEST_INVALID = "AI_REQUEST_INVALID"
 
     # Prompt templates
     PROMPT_TEMPLATE_NOT_FOUND = "PROMPT_TEMPLATE_NOT_FOUND"
@@ -134,37 +134,37 @@ class FFmpegError(AppError):
 
 
 class GeminiError(AppError):
-    code = ErrorCode.GEMINI_TRANSIENT_ERROR
+    code = ErrorCode.AI_TRANSIENT_ERROR
     http_status = 502
     message = "The AI provider request failed."
 
 
 class GeminiRateLimitError(GeminiError):
-    code = ErrorCode.GEMINI_RATE_LIMIT
+    code = ErrorCode.AI_RATE_LIMIT
     http_status = 429
     message = "Gemini rate limit reached."
 
 
 class GeminiAuthError(GeminiError):
-    code = ErrorCode.GEMINI_AUTH_ERROR
+    code = ErrorCode.AI_AUTH_ERROR
     http_status = 502
-    message = "Gemini authentication failed. Check GEMINI_API_KEY."
+    message = "Gemini authentication failed. Check AI_API_KEY."
 
 
 class GeminiTransientError(GeminiError):
-    code = ErrorCode.GEMINI_TRANSIENT_ERROR
+    code = ErrorCode.AI_TRANSIENT_ERROR
     http_status = 503
     message = "Gemini is temporarily unavailable."
 
 
 class GeminiSchemaError(GeminiError):
-    code = ErrorCode.GEMINI_SCHEMA_ERROR
+    code = ErrorCode.AI_SCHEMA_ERROR
     http_status = 502
     message = "Gemini returned data that failed schema validation."
 
 
 class GeminiSafetyBlockError(GeminiError):
-    code = ErrorCode.GEMINI_SAFETY_BLOCK
+    code = ErrorCode.AI_SAFETY_BLOCK
     http_status = 422
     message = "Gemini refused to process this content."
 
@@ -198,17 +198,17 @@ class DiskFullError(StorageError):
 # Errors that are worth retrying against Gemini (transient infrastructure issues).
 RETRYABLE_ERROR_CODES: frozenset[str] = frozenset(
     {
-        ErrorCode.GEMINI_RATE_LIMIT,
-        ErrorCode.GEMINI_TRANSIENT_ERROR,
+        ErrorCode.AI_RATE_LIMIT,
+        ErrorCode.AI_TRANSIENT_ERROR,
     }
 )
 
 # Errors that must never be retried blindly (permanent configuration problems).
 NON_RETRYABLE_ERROR_CODES: frozenset[str] = frozenset(
     {
-        ErrorCode.GEMINI_AUTH_ERROR,
-        ErrorCode.GEMINI_MODEL_UNSUPPORTED,
-        ErrorCode.GEMINI_AUDIO_UNSUPPORTED,
-        ErrorCode.GEMINI_SAFETY_BLOCK,
+        ErrorCode.AI_AUTH_ERROR,
+        ErrorCode.AI_MODEL_UNSUPPORTED,
+        ErrorCode.AI_AUDIO_UNSUPPORTED,
+        ErrorCode.AI_SAFETY_BLOCK,
     }
 )

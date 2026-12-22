@@ -52,8 +52,8 @@ class TestValidation:
         )
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("gemini-2.5-flash")
-        assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
-        assert "GEMINI_ALLOWED_MODELS" in str(excinfo.value)
+        assert excinfo.value.code == ErrorCode.AI_MODEL_UNSUPPORTED
+        assert "AI_ALLOWED_MODELS" in str(excinfo.value)
 
     def test_audio_incapable_model_is_rejected(self, monkeypatch):
         monkeypatch.setattr(
@@ -63,7 +63,7 @@ class TestValidation:
         )
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("gemini-3.0-text-preview")
-        assert excinfo.value.code == ErrorCode.GEMINI_AUDIO_UNSUPPORTED
+        assert excinfo.value.code == ErrorCode.AI_AUDIO_UNSUPPORTED
         assert "audio" in str(excinfo.value).lower()
 
     def test_unknown_model_capability_is_rejected(self, monkeypatch):
@@ -74,7 +74,7 @@ class TestValidation:
         )
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("totally-made-up-model")
-        assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
+        assert excinfo.value.code == ErrorCode.AI_MODEL_UNSUPPORTED
         assert "capabilit" in str(excinfo.value).lower()
 
     def test_model_from_another_configured_provider_is_accepted(self, monkeypatch):
@@ -89,7 +89,7 @@ class TestValidation:
     def test_explicit_provider_mismatch_is_rejected(self):
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("gpt-audio-1.5", provider="gemini")
-        assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
+        assert excinfo.value.code == ErrorCode.AI_MODEL_UNSUPPORTED
 
     def test_catalog_lists_every_provider(self):
         providers = {entry["id"]: entry for entry in registry.provider_catalog()}

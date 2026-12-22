@@ -215,6 +215,13 @@ class GeminiReduceService:
                 continue
 
             metadata["repair_attempts"] = repair_attempt
+            if not output.improvement_suggestions.strip() or not output.thumbnail_prompt.strip():
+                logger.warning(
+                    "reduce_optional_fields_empty job_id=%s has_suggestions=%s has_thumbnail=%s",
+                    job_id,
+                    bool(output.improvement_suggestions.strip()),
+                    bool(output.thumbnail_prompt.strip()),
+                )
             await self.event_repo.append(
                 job_id=job_id,
                 event_type=JobEventType.SEO_VALIDATED.value,

@@ -120,7 +120,7 @@ async def test_daily_budget_raises(fake_clock, fake_history):
     )
     with pytest.raises(GeminiRateLimitError) as excinfo:
         await limiter.acquire(estimated_tokens=1000)
-    assert excinfo.value.code == ErrorCode.GEMINI_RATE_LIMIT
+    assert excinfo.value.code == ErrorCode.AI_RATE_LIMIT
 
 
 async def test_concurrency_is_one_by_default(fast_limiter):

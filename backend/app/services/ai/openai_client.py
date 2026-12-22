@@ -101,14 +101,14 @@ class OpenAICompatibleClient:
             env_name = _KEY_ENV.get(self._provider, "AI provider API key")
             raise GeminiError(
                 f"{self._provider} API key is not configured. Set {env_name} in your .env file.",
-                code=ErrorCode.GEMINI_NOT_CONFIGURED,
+                code=ErrorCode.AI_NOT_CONFIGURED,
                 http_status=503,
             )
         if not base_url:
             env_name = _BASE_ENV.get(self._provider, "AI provider base URL")
             raise GeminiError(
                 f"{self._provider} base URL is not configured. Set {env_name} in your .env file.",
-                code=ErrorCode.GEMINI_NOT_CONFIGURED,
+                code=ErrorCode.AI_NOT_CONFIGURED,
                 http_status=503,
             )
         self._base_url = base_url.rstrip("/")
@@ -131,7 +131,7 @@ class OpenAICompatibleClient:
             raise GeminiError(
                 "The audio chunk could not be prepared for the AI provider.",
                 details=str(exc)[:500],
-                code=ErrorCode.GEMINI_FILE_UPLOAD_ERROR,
+                code=ErrorCode.AI_FILE_UPLOAD_ERROR,
                 http_status=502,
             ) from exc
         return UploadedFile(
@@ -252,14 +252,14 @@ class OpenAICompatibleClient:
             raise GeminiError(
                 "FFmpeg is not available to prepare audio for the AI provider.",
                 details=f"{settings.ffmpeg_binary}: {exc}",
-                code=ErrorCode.GEMINI_FILE_UPLOAD_ERROR,
+                code=ErrorCode.AI_FILE_UPLOAD_ERROR,
                 http_status=502,
             ) from exc
         if result.returncode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
             raise GeminiError(
                 "FFmpeg could not transcode the audio chunk to MP3.",
                 details=(result.stderr or "")[-800:],
-                code=ErrorCode.GEMINI_FILE_UPLOAD_ERROR,
+                code=ErrorCode.AI_FILE_UPLOAD_ERROR,
                 http_status=502,
             )
         return out_path
@@ -271,7 +271,7 @@ class OpenAICompatibleClient:
                 f"Audio chunk is too large for the {self._provider} provider "
                 f"({size / 1024 / 1024:.1f} MB > limit {self._max_audio_bytes / 1024 / 1024:.0f} MB). "
                 "Reduce CHUNK_DURATION_SECONDS (e.g. 600) for OpenAI-compatible providers and retry.",
-                code=ErrorCode.GEMINI_REQUEST_INVALID,
+                code=ErrorCode.AI_REQUEST_INVALID,
                 http_status=400,
             )
         raw = await asyncio.to_thread(path.read_bytes)
@@ -283,15 +283,15 @@ class OpenAICompatibleClient:
             return
         body = response.text[:800]
         if status in (401, 403):
-            code = ErrorCode.GEMINI_AUTH_ERROR
+            code = ErrorCode.AI_AUTH_ERROR
         elif status == 404:
-            code = ErrorCode.GEMINI_MODEL_UNSUPPORTED
+            code = ErrorCode.AI_MODEL_UNSUPPORTED
         elif status == 429:
-            code = ErrorCode.GEMINI_RATE_LIMIT
+            code = ErrorCode.AI_RATE_LIMIT
         elif status == 400:
-            code = ErrorCode.GEMINI_REQUEST_INVALID
+            code = ErrorCode.AI_REQUEST_INVALID
         else:
-            code = ErrorCode.GEMINI_TRANSIENT_ERROR
+            code = ErrorCode.AI_TRANSIENT_ERROR
         error = GeminiError(
             f"{self._provider} API error ({status}).",
             details=body,
@@ -310,13 +310,13 @@ class OpenAICompatibleClient:
         except ValueError as exc:
             raise GeminiError(
                 f"{self._provider} did not return valid JSON.",
-                code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                code=ErrorCode.AI_SCHEMA_ERROR,
             ) from exc
         choices = body.get("choices") or []
         if not choices:
             raise GeminiError(
                 f"{self._provider} returned no choices.",
-                code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                code=ErrorCode.AI_SCHEMA_ERROR,
                 details=str(body)[:800],
             )
         message = choices[0].get("message") or {}
@@ -332,7 +332,7 @@ class OpenAICompatibleClient:
         if not text.strip():
             raise GeminiError(
                 f"{self._provider} returned an empty response.",
-                code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                code=ErrorCode.AI_SCHEMA_ERROR,
             )
         cleaned = text.strip()
         if cleaned.startswith("```"):
@@ -344,12 +344,12 @@ class OpenAICompatibleClient:
             raise GeminiError(
                 f"{self._provider} did not return valid JSON content.",
                 details=cleaned[:800],
-                code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                code=ErrorCode.AI_SCHEMA_ERROR,
             ) from exc
         if not isinstance(payload, dict):
             raise GeminiError(
                 f"{self._provider} returned JSON that is not an object.",
-                code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                code=ErrorCode.AI_SCHEMA_ERROR,
                 details=cleaned[:800],
             )
         usage_raw = body.get("usage") or {}

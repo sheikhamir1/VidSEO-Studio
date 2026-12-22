@@ -19,10 +19,12 @@ class SEOOutput(BaseModel):
     description: str
     tags: list[str]
     seo_score: int
-    improvement_suggestions: str
-    thumbnail_prompt: str
+    # Supplementary fields: a model may omit them; the job still completes
+    # (the core SEO fields above remain mandatory).
+    improvement_suggestions: str = ""
+    thumbnail_prompt: str = ""
 
-    @field_validator("title", "description", "improvement_suggestions", "thumbnail_prompt")
+    @field_validator("title", "description")
     @classmethod
     def _non_empty(cls, value: str) -> str:
         text = (value or "").strip()

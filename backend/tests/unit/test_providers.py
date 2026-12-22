@@ -112,12 +112,12 @@ class TestProviderRegistry:
         # A model not allow-listed by its own provider is rejected with that env var name.
         with pytest.raises(GeminiError) as excinfo:
             validate_model_for_audio("gpt-audio-9")  # unknown OpenAI model, not allow-listed
-        assert excinfo.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
+        assert excinfo.value.code == ErrorCode.AI_MODEL_UNSUPPORTED
         assert "OPENAI_ALLOWED_MODELS" in str(excinfo.value)
         # Explicit mismatching provider is rejected.
         with pytest.raises(GeminiError) as mismatch:
             validate_model_for_audio("gpt-audio-1.5", provider="gemini")
-        assert mismatch.value.code == ErrorCode.GEMINI_MODEL_UNSUPPORTED
+        assert mismatch.value.code == ErrorCode.AI_MODEL_UNSUPPORTED
 
 
 class TestCompatClient:
@@ -126,7 +126,7 @@ class TestCompatClient:
             OpenAICompatibleClient(
                 provider_name="openrouter", api_key="", base_url="https://example.test/v1"
             )
-        assert excinfo.value.code == ErrorCode.GEMINI_NOT_CONFIGURED
+        assert excinfo.value.code == ErrorCode.AI_NOT_CONFIGURED
 
     async def test_openai_input_audio_and_strict_json_schema(self, tmp_path: Path):
         captured: list[dict] = []
@@ -208,7 +208,7 @@ class TestCompatClient:
                 user_prompt="user",
                 schema=SCHEMA,
             )
-        assert excinfo.value.code == ErrorCode.GEMINI_RATE_LIMIT
+        assert excinfo.value.code == ErrorCode.AI_RATE_LIMIT
         assert getattr(excinfo.value, "retry_after", None) == 7.0
 
     async def test_401_maps_to_auth_error(self):
@@ -223,7 +223,7 @@ class TestCompatClient:
                 user_prompt="user",
                 schema=SCHEMA,
             )
-        assert excinfo.value.code == ErrorCode.GEMINI_AUTH_ERROR
+        assert excinfo.value.code == ErrorCode.AI_AUTH_ERROR
 
 
 class TestBuildClient:
@@ -236,7 +236,7 @@ class TestBuildClient:
     def test_build_unknown_provider_raises(self):
         with pytest.raises(GeminiError) as excinfo:
             build_client("bogus")
-        assert excinfo.value.code == ErrorCode.GEMINI_NOT_CONFIGURED
+        assert excinfo.value.code == ErrorCode.AI_NOT_CONFIGURED
 
 
 @pytest.mark.skipif(shutil.which(settings.ffmpeg_binary) is None, reason="ffmpeg not available")
@@ -305,7 +305,7 @@ class TestGenericCompatibleProvider:
         monkeypatch.setattr(settings, "openai_compatible_model", "my/local-model")
         with pytest.raises(GeminiError) as excinfo:
             build_client("openai-compatible")
-        assert excinfo.value.code == ErrorCode.GEMINI_NOT_CONFIGURED
+        assert excinfo.value.code == ErrorCode.AI_NOT_CONFIGURED
 
     def test_build_client_without_explicit_model_uses_discovered_model(self, monkeypatch):
         monkeypatch.setattr(settings, "openai_compatible_api_key", "")

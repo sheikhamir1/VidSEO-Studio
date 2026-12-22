@@ -143,7 +143,7 @@ class GeminiMapService:
                 raise GeminiError(
                     "The Map response failed schema validation.",
                     details=str(exc)[:500],
-                    code=ErrorCode.GEMINI_SCHEMA_ERROR,
+                    code=ErrorCode.AI_SCHEMA_ERROR,
                     http_status=502,
                 ) from exc
             response.payload = parsed.model_dump()
@@ -153,7 +153,7 @@ class GeminiMapService:
         async def _on_retry(outcome: AttemptOutcome) -> None:
             await self.event_repo.append(
                 job_id=job_id,
-                event_type=JobEventType.GEMINI_RETRY.value,
+                event_type=JobEventType.AI_RETRY.value,
                 level=EventLevel.WARNING.value,
                 stage="MAPPING",
                 chunk_index=chunk.chunk_index,
@@ -248,7 +248,7 @@ class GeminiMapService:
                 )
                 await self.event_repo.append(
                     job_id=job_id,
-                    event_type=JobEventType.GEMINI_FILE_CLEANUP_FAILED.value,
+                    event_type=JobEventType.AI_FILE_CLEANUP_FAILED.value,
                     level=EventLevel.WARNING.value,
                     stage="MAPPING",
                     chunk_index=chunk.chunk_index,

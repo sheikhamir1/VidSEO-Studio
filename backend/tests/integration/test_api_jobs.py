@@ -32,7 +32,7 @@ async def test_create_job_requires_a_completed_upload(client, default_template):
 
 
 async def test_model_outside_the_allowlist_is_rejected(client, uploaded_file, default_template):
-    """Only models listed in GEMINI_ALLOWED_MODELS may be used.
+    """Only models listed in AI_ALLOWED_MODELS may be used.
 
     ``gemini-3.0-text-preview`` exists in the capability registry (and is
     audio-incapable), but it is not enabled by configuration, so the API must
@@ -47,8 +47,8 @@ async def test_model_outside_the_allowlist_is_rejected(client, uploaded_file, de
         },
     )
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == "GEMINI_MODEL_UNSUPPORTED"
-    assert "GEMINI_ALLOWED_MODELS" in response.json()["message"]
+    assert response.json()["error"]["code"] == "AI_MODEL_UNSUPPORTED"
+    assert "AI_ALLOWED_MODELS" in response.json()["message"]
 
 
 async def test_unknown_model_is_rejected_as_unknown_capability(client, uploaded_file, default_template):
@@ -61,7 +61,7 @@ async def test_unknown_model_is_rejected_as_unknown_capability(client, uploaded_
         },
     )
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == "GEMINI_MODEL_UNSUPPORTED"
+    assert response.json()["error"]["code"] == "AI_MODEL_UNSUPPORTED"
 
 
 async def test_job_creation_is_idempotent_for_the_same_request_id(client, uploaded_file, default_template):
