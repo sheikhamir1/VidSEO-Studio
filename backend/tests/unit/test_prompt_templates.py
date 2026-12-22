@@ -9,7 +9,10 @@ from app.services.prompts.defaults import (
     DEFAULT_SEO_SYSTEM_PROMPT,
     DEFAULT_SEO_USER_PROMPT_TEMPLATE,
     DEFAULT_TEMPLATE_NAME,
+    MAP_REPAIR_INSTRUCTION,
     MAP_SYSTEM_PROMPT,
+    MAP_USER_PROMPT_TEMPLATE,
+    REDUCE_PLATFORM_INSTRUCTIONS,
     SEED_TEMPLATES,
     SUPPORTED_TEMPLATE_VARIABLES,
 )
@@ -108,6 +111,19 @@ def test_map_prompt_is_immutable_and_covers_injection_defence():
     assert "Hindi, Urdu, English" in MAP_SYSTEM_PROMPT
     # The mapper must analyse meaning, not language identity.
     assert "code-switching" in flattened or "switched languages" in flattened
+
+
+def test_map_and_reduce_prompts_require_output_from_a_nonempty_timeline():
+    map_text = " ".join((MAP_SYSTEM_PROMPT + MAP_USER_PROMPT_TEMPLATE).lower().split())
+    assert "never return an empty topics array" in map_text
+    assert "3-6 segments" in map_text
+    assert "repair notice" in MAP_REPAIR_INSTRUCTION.lower()
+
+    reduce_text = " ".join(
+        (REDUCE_PLATFORM_INSTRUCTIONS + DEFAULT_SEO_USER_PROMPT_TEMPLATE).lower().split()
+    )
+    assert "the supplied timeline is non-empty" in reduce_text
+    assert "11. return json only" in reduce_text
 
 
 def test_extract_variables_lists_used_names():

@@ -17,7 +17,11 @@ from app.services.ai.client import GeminiClient, UploadedFile
 from app.services.ai.inference import AttemptOutcome, run_inference
 from app.services.ai.rate_limiter import GeminiRateLimiter
 from app.services.ai.usage import estimate_chunk_input_tokens
-from app.services.prompts.defaults import MAP_SYSTEM_PROMPT, MAP_USER_PROMPT_TEMPLATE
+from app.services.prompts.defaults import (
+    MAP_REPAIR_INSTRUCTION,
+    MAP_SYSTEM_PROMPT,
+    MAP_USER_PROMPT_TEMPLATE,
+)
 
 logger = get_logger(__name__)
 
@@ -95,14 +99,17 @@ class GeminiMapService:
                 http_status=410,
             )
 
-        user_prompt = self.build_user_prompt(
+        base_user_prompt = self.build_user_prompt(
             chunk_index=chunk.chunk_index,
             chunk_start=chunk.start_seconds,
             duration=chunk.duration_seconds,
         )
         estimated_tokens = estimate_chunk_input_tokens(
-            chunk.duration_seconds, system_prompt=MAP_SYSTEM_PROMPT, user_prompt=user_prompt
+            chunk.duration_seconds, system_prompt=MAP_SYSTEM_PROMPT, user_prompt=base_user_prompt
         )
+        # Counts schema-valid but empty responses so the repair retry is bounded;
+        # a genuinely silent chunk fails after one repair instead of looping.
+        map_state = {"needs_repair": False, "empty_attempts": 0}
 
         await self.chunk_repo.mark_processing(chunk.id)
         await self.event_repo.append(
@@ -119,6 +126,9 @@ class GeminiMapService:
 
         async def _call(attempt: int):
             nonlocal uploaded, uploaded_once
+            user_prompt = base_user_prompt
+            if map_state["needs_repair"]:
+                user_prompt = f"{base_user_prompt}{MAP_REPAIR_INSTRUCTION}"
             if uploaded is None:
                 uploaded = await self.client.upload_file(chunk_path, mime_type=_mime_for(chunk_path))
                 uploaded = await self.client.wait_until_ready(uploaded)
@@ -140,12 +150,37 @@ class GeminiMapService:
                     max_topics=self.max_topics,
                 )
             except Exception as exc:
+                map_state["needs_repair"] = True
                 raise GeminiError(
                     "The Map response failed schema validation.",
                     details=str(exc)[:500],
                     code=ErrorCode.AI_SCHEMA_ERROR,
                     http_status=502,
                 ) from exc
+            if not parsed.topics:
+                map_state["needs_repair"] = True
+                map_state["empty_attempts"] += 1
+                if map_state["empty_attempts"] >= 2:
+                    raise GeminiError(
+                        "The Map response contained no topics after a repair attempt.",
+                        details={
+                            "chunk_index": chunk.chunk_index,
+                            "chunk_duration_seconds": chunk.duration_seconds,
+                            "empty_attempts": map_state["empty_attempts"],
+                        },
+                        code=ErrorCode.AI_REQUEST_INVALID,
+                        http_status=400,
+                    )
+                raise GeminiError(
+                    "The Map response contained no topics; retrying with a repair instruction.",
+                    details={
+                        "chunk_index": chunk.chunk_index,
+                        "chunk_duration_seconds": chunk.duration_seconds,
+                        "empty_attempts": map_state["empty_attempts"],
+                    },
+                    code=ErrorCode.AI_TRANSIENT_ERROR,
+                    http_status=502,
+                )
             response.payload = parsed.model_dump()
             response.payload["_clamps"] = clamps
             return response
@@ -153,7 +188,7 @@ class GeminiMapService:
         async def _on_retry(outcome: AttemptOutcome) -> None:
             await self.event_repo.append(
                 job_id=job_id,
-                event_type=JobEventType.AI_RETRY.value,
+                event_type=JobEventType.GEMINI_RETRY.value,
                 level=EventLevel.WARNING.value,
                 stage="MAPPING",
                 chunk_index=chunk.chunk_index,
@@ -183,6 +218,13 @@ class GeminiMapService:
 
         clamps = response.payload.pop("_clamps", [])
         topics = response.payload.get("topics", [])
+        if not topics:
+            raise GeminiError(
+                "The Map response contained no topics.",
+                details={"chunk_index": chunk.chunk_index},
+                code=ErrorCode.AI_REQUEST_INVALID,
+                http_status=422,
+            )
 
         # Convert chunk-relative timestamps to absolute video timestamps now, so
         # restart safety never depends on re-reading provider output.

@@ -39,6 +39,13 @@ Do not return markdown.
 Do not return explanations outside the JSON.
 Generate meaningful topic segments, not sentence-by-sentence transcription.
 Avoid filler segments.
+The supplied audio contains real recording content. If it contains any intelligible
+speech, recitation, narration, or discussion, return at least one topic. Never return
+an empty topics array for audio that contains speech. Cover the full chunk: the first
+topic should begin near 00:00 and the last should end near the chunk duration, using
+as few meaningful segments as needed (for chunks longer than 60 seconds, prefer
+3-6 segments). An empty array is only acceptable when the audio is pure silence or
+non-speech noise.
 Preserve important technical terminology, names, concepts, and terminology in their original
 meaningful form. Preserve proper nouns exactly as spoken; do not translate or transliterate them
 unnecessarily.
@@ -80,6 +87,20 @@ Language context:
 Return meaningful semantic topics with relative start/end timestamps.
 A topic may continue across the beginning or end of the chunk.
 Do not assume the first spoken words are the beginning of the topic.
+The chunk contains audio. If there is intelligible speech or recitation, return at
+least one topic - never an empty topics array. Cover the full chunk (first topic near
+00:00, last topic near the chunk duration); for chunks longer than 60 seconds, prefer
+3-6 meaningful segments.
+Return JSON only."""
+
+# Appended to the Map user prompt when the model returns an empty topics array.
+# Used for one bounded repair retry before the chunk is failed.
+MAP_REPAIR_INSTRUCTION = """
+
+REPAIR NOTICE:
+The previous response returned an empty topics array even though this chunk contains audio.
+Return at least 2-3 meaningful topics that cover the chunk from start to end, with valid,
+non-overlapping timestamps and substantive summaries. Do not return an empty topics array.
 Return JSON only."""
 
 # ---------------------------------------------------------------------------
@@ -98,7 +119,12 @@ REDUCE_PLATFORM_INSTRUCTIONS = """PLATFORM REQUIREMENTS (these override any conf
 5. Do not use keyword stuffing, deceptive metadata, sensational claims or fabricated links.
 6. Preserve the content's own language and established terminology (including Hindi, Urdu, Arabic
    or technical English terms) instead of translating them unnecessarily.
-7. seo_score is an application-level SEO quality score from 0 to 100, not a YouTube metric."""
+7. seo_score is an application-level SEO quality score from 0 to 100, not a YouTube metric.
+8. The supplied timeline is non-empty. Produce every requested field: a title, a
+   description with at least one chapter starting at 00:00, tags, a score, improvement
+   suggestions and a thumbnail prompt. Never return empty strings or empty arrays for
+   required fields. If the timeline is short, produce as many accurate chapters as it
+   supports; never invent timestamps."""
 
 DEFAULT_SEO_SYSTEM_PROMPT = """You are an expert YouTube SEO strategist and content editor.
 Use only information supported by the supplied video metadata and AI-generated timeline.
@@ -223,7 +249,11 @@ Requirements:
 7. Calculate an AI-generated SEO quality score from 0-100.
 8. Explain concrete improvement opportunities.
 9. Create a detailed thumbnail-generation prompt reflecting the actual video content.
-10. Return JSON only."""
+10. The supplied timeline is non-empty. Produce every field above; never return an
+    empty title, description or tags array, and never omit chapters. If the timeline
+    is short, include as many accurate chapters as it supports (starting at 00:00)
+    without inventing timestamps.
+11. Return JSON only."""
 
 DEFAULT_TEMPLATE_NAME = "Default YouTube SEO"
 DEFAULT_TEMPLATE_DESCRIPTION = (
