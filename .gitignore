@@ -38,3 +38,9 @@ logs/
 # workflow cheat sheet and should never be pushed to GitHub
 GITHUB_COMMANDS.md
 
+# Local development launcher (machine-specific; keep it out of the repo)
+start-dev.bat
+
+# Agent scratch space (intentionally not tracked)
+.kilo-temp/
+
