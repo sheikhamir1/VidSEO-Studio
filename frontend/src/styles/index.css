@@ -18,21 +18,48 @@
   --color-success: 21 128 61;
   --color-warning: 180 83 9;
   --color-danger: 190 18 60;
+  /* Landing page palette (light theme). Muted copy is kept near-neutral-dark
+     so it stays readable at 11-14px instead of washing out. */
+  --landing-bg: #ffffff;
+  --landing-text: #09090b;
+  --landing-muted: #46464f;
+  --landing-surface: #fafafa;
+  --landing-surface-2: #f4f4f5;
+  --landing-panel: #ffffff;
+  --landing-border: #e4e4e7;
+  --landing-label: #0e7490;
+  --landing-success: #15803d;
+  --landing-gradient-from: #7c3aed;
+  --landing-gradient-mid: #18181b;
+  --landing-gradient-to: #0e7490;
 }
 
 .dark {
-  --color-bg: 13 15 20;
-  --color-surface: 20 23 30;
-  --color-surface-2: 27 31 40;
-  --color-border: 46 52 64;
-  --color-text: 232 236 243;
-  --color-muted: 148 158 174;
-  --color-accent: 129 140 248;
-  --color-accent-soft: 39 44 70;
-  --color-accent-fg: 17 19 26;
+  --color-bg: 7 7 13;
+  --color-surface: 11 13 20;
+  --color-surface-2: 18 20 28;
+  --color-border: 56 62 74;
+  --color-text: 231 229 228;
+  --color-muted: 161 161 170;
+  --color-accent: 167 139 250;
+  --color-accent-soft: 58 44 110;
+  --color-accent-fg: 9 9 11;
   --color-success: 74 222 128;
   --color-warning: 251 191 36;
   --color-danger: 248 113 113;
+  /* Landing page palette (dark theme = the bold style you liked). */
+  --landing-bg: #07070d;
+  --landing-text: #e7e5e4;
+  --landing-muted: #c9c9d2;
+  --landing-surface: #0b0b14;
+  --landing-surface-2: #121421;
+  --landing-panel: #171b2a;
+  --landing-border: rgba(255, 255, 255, 0.12);
+  --landing-label: #67e8f9;
+  --landing-success: #4ade80;
+  --landing-gradient-from: #a78bfa;
+  --landing-gradient-mid: #ffffff;
+  --landing-gradient-to: #67e8f9;
 }
 
 @layer base {

@@ -27,7 +27,7 @@ export function TopBar() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((value) => !value)}
           />
-          <Link to={ROUTES.dashboard} className="flex items-center gap-2 lg:hidden">
+          <Link to={ROUTES.landing} className="flex items-center gap-2 lg:hidden">
             <Youtube className="h-4 w-4 text-accent" aria-hidden="true" />
             <span className="text-sm font-semibold">{PRODUCT_NAME}</span>
           </Link>

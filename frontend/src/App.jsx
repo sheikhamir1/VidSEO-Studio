@@ -9,6 +9,7 @@ import { ROUTES } from './constants';
 import DashboardPage from './pages/DashboardPage';
 import HistoryPage from './pages/HistoryPage';
 import JobDetailPage from './pages/JobDetailPage';
+import LandingPage from './pages/LandingPage';
 import NewAnalysisPage from './pages/NewAnalysisPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ProcessingPage from './pages/ProcessingPage';
@@ -25,6 +26,8 @@ import { useThemeStore } from './stores/themeStore';
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path={ROUTES.landing} element={<LandingPage />} />
+      <Route path="/landing" element={<Navigate to={ROUTES.landing} replace />} />
       <Route element={<AppShell />}>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
         <Route path={ROUTES.newAnalysis} element={<NewAnalysisPage />} />

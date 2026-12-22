@@ -6,7 +6,7 @@ import {
   Settings as SettingsIcon,
   Youtube,
 } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 
 import { NAV_ITEMS, PRODUCT_NAME, ROUTES } from '../../constants';
 import { useSystemStatusQuery } from '../../queries/system';
@@ -26,12 +26,12 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface lg:flex">
-      <div className="flex h-14 items-center gap-2 border-b border-border px-4">
+      <Link to={ROUTES.landing} className="flex h-14 items-center gap-2 border-b border-border px-4">
         <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent/15 text-accent">
           <Youtube className="h-4 w-4" aria-hidden="true" />
         </span>
         <span className="truncate text-sm font-semibold">{PRODUCT_NAME}</span>
-      </div>
+      </Link>
       <nav className="flex-1 space-y-0.5 p-2">
         {NAV_ITEMS.map((item) => {
           const Icon = ICONS[item.icon];

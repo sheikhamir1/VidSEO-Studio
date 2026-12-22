@@ -5,7 +5,8 @@ export const PRODUCT_NAME = import.meta.env.VITE_PRODUCT_NAME || 'YouTube SEO St
 export const PRODUCT_TAGLINE = 'Local-first AI YouTube SEO for long-form video';
 
 export const ROUTES = {
-  dashboard: '/',
+  dashboard: '/app',
+  landing: '/',
   newAnalysis: '/new-analysis',
   processing: (jobId) => `/processing/${jobId}`,
   history: '/history',
