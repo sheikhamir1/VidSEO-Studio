@@ -23,6 +23,10 @@ class AppSettings(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
 
     default_model: Mapped[str] = mapped_column(String(120), nullable=False)
+    #: Provider the persisted global default model belongs to.
+    default_provider: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="gemini", server_default="gemini"
+    )
     allowed_models: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
 
     gemini_rpm_limit: Mapped[int] = mapped_column(Integer, nullable=False, default=15)

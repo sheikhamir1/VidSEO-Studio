@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.responses import success
 from app.db.dependencies import get_db
+from app.schemas.system import ModelSelectionUpdate
 from app.services.cleanup import CleanupService
 from app.services.system_service import SystemService
 
@@ -21,6 +22,13 @@ async def system_status(db: AsyncSession = Depends(get_db)) -> dict:
 @router.get("/models")
 async def models(db: AsyncSession = Depends(get_db)) -> dict:
     return success(await SystemService(db).models())
+
+
+@router.put("/models/selection")
+async def update_model_selection(
+    payload: ModelSelectionUpdate, db: AsyncSession = Depends(get_db)
+) -> dict:
+    return success(await SystemService(db).update_model_selection(payload.provider, payload.model))
 
 
 @router.get("/quota")

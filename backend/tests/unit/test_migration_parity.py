@@ -20,7 +20,41 @@ from sqlalchemy.dialects import postgresql
 from app import models  # noqa: F401  (registers every table)
 from app.db.base import Base
 
-MIGRATION_PATH = Path(__file__).resolve().parents[2] / "alembic" / "versions" / "0001_initial_schema.py"
+MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "alembic" / "versions"
+
+
+def _load_migrations() -> dict[str, Any]:
+    modules: dict[str, Any] = {}
+    for path in MIGRATIONS_DIR.glob("*.py"):
+        spec = importlib.util.spec_from_file_location(f"migration_{path.stem}", path)
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        modules[module.revision] = module
+    return modules
+
+
+def _upgrade_chain(recorder: RecordingOp) -> None:
+    """Replay every migration from the root to the single head."""
+    modules = _load_migrations()
+    parents = {module.down_revision for module in modules.values() if module.down_revision}
+    heads = [revision for revision in modules if revision not in parents]
+    assert len(heads) == 1, f"expected one head, found {heads}"
+
+    chain: list[Any] = []
+    revision: str | None = heads[0]
+    while revision is not None:
+        module = modules[revision]
+        chain.append(module)
+        revision = module.down_revision
+
+    for module in reversed(chain):
+        original_op = module.op
+        module.op = recorder
+        try:
+            module.upgrade()
+        finally:
+            module.op = original_op
 
 
 class RecordingOp:
@@ -47,6 +81,11 @@ class RecordingOp:
     def create_unique_constraint(self, name: str, table: str, columns: Any, **kwargs: Any) -> None:
         self.unique_constraints.append((table, name))
 
+    def add_column(self, table_name: str, column: Any, **kwargs: Any) -> None:
+        entry = self.tables[table_name]
+        entry["table"].append_column(column)
+        entry["columns"][column.name] = column
+
     def drop_table(self, name: str, **kwargs: Any) -> None:
         self.tables.pop(name, None)
 
@@ -59,19 +98,10 @@ class RecordingOp:
 
 @pytest.fixture(scope="module")
 def recorded_schema() -> RecordingOp:
-    """Import the migration module and replay ``upgrade()`` against a recorder."""
-    spec = importlib.util.spec_from_file_location("migration_0001", MIGRATION_PATH)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    """Load every migration and replay the chain against a recorder."""
 
     recorder = RecordingOp()
-    original_op = module.op
-    module.op = recorder
-    try:
-        module.upgrade()
-    finally:
-        module.op = original_op
+    _upgrade_chain(recorder)
     return recorder
 
 

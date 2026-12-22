@@ -9,9 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.enums import ACTIVE_JOB_STATUSES, JobStatus
+from app.core.errors import GeminiError
 from app.core.security import disk_usage
 from app.repositories.ai_requests import AIRequestRepository
 from app.repositories.jobs import JobRepository
+from app.repositories.settings import AppSettingsRepository
 from app.repositories.workers import WorkerStateRepository
 from app.services.ai.model_discovery import refresh_configured_models
 from app.services.ai.model_registry import (
@@ -20,6 +22,8 @@ from app.services.ai.model_registry import (
     default_provider,
     provider_catalog,
     provider_label,
+    require_provider_configured,
+    validate_model_for_audio,
 )
 from app.services.ai.usage import estimate_chunk_input_tokens
 from app.services.media.ffmpeg_runner import binary_available
@@ -31,6 +35,37 @@ class SystemService:
     def __init__(self, session: AsyncSession, *, storage: StorageService | None = None) -> None:
         self.session = session
         self.storage = storage or StorageService()
+
+    # ---------------------------------------------------------- global default
+    async def _global_selection(self) -> tuple[str, str]:
+        """Return the persisted (provider, model) default, or a safe fallback."""
+        record = await AppSettingsRepository(self.session).get_or_create()
+        provider = (record.default_provider or settings.ai_provider).strip().lower()
+        model = (record.default_model or "").strip()
+        if provider and model and self._is_valid_selection(provider, model):
+            return provider, model
+        fallback_provider = settings.ai_provider
+        return fallback_provider, default_model(fallback_provider)
+
+    @staticmethod
+    def _is_valid_selection(provider: str, model: str) -> bool:
+        if not settings.provider_key_configured(provider):
+            return False
+        try:
+            validate_model_for_audio(model, provider=provider)
+        except GeminiError:
+            return False
+        return True
+
+    async def update_model_selection(self, provider: str, model: str) -> dict[str, Any]:
+        """Persist the global default used by new analyses."""
+        provider = provider.strip().lower()
+        require_provider_configured(provider)
+        profile = validate_model_for_audio(model, provider=provider)
+        repo = AppSettingsRepository(self.session)
+        record = await repo.get_or_create()
+        await repo.update(record, default_provider=profile.provider, default_model=model)
+        return await self.models()
 
     # ------------------------------------------------------------------ status
     async def status(self) -> dict[str, Any]:
@@ -121,6 +156,7 @@ class SystemService:
     async def models(self) -> dict[str, Any]:
         # Ask configured providers for their live model lists (cached, safe on failure).
         await refresh_configured_models()
+        global_provider, global_model = await self._global_selection()
         default = default_model()
         active = default_provider()
         providers = provider_catalog()
@@ -155,6 +191,8 @@ class SystemService:
             "models": models,
             "default_model": default,
             "default_provider": active,
+            "global_default_provider": global_provider,
+            "global_default_model": global_model,
             "selectable_models": [
                 model["id"]
                 for model in models
@@ -167,6 +205,7 @@ class SystemService:
     async def quota(self) -> dict[str, Any]:
         repo = AIRequestRepository(self.session)
         requests_today = await repo.requests_today()
+        tokens_today = await repo.tokens_today()
         rolling_requests = await repo.rolling_minute_requests()
         rolling_tokens = await repo.rolling_minute_tokens()
 
@@ -175,26 +214,14 @@ class SystemService:
             settings.chunk_duration_seconds, system_prompt=MAP_SYSTEM_PROMPT
         )
 
-        warning = None
-        if settings.gemini_min_interval_seconds < 60:
-            warning = "Less conservative than the default free-tier pacing."
-        if settings.gemini_rpd_limit and requests_today >= settings.gemini_rpd_limit:
-            warning = "The configured daily application budget has been reached."
-
         return {
             "label": "Application-tracked usage",
             "requests_today": requests_today,
-            "rpd_limit": settings.gemini_rpd_limit,
+            "tokens_today": tokens_today,
             "rolling_minute_requests": rolling_requests,
-            "rpm_limit": settings.gemini_rpm_limit,
             "rolling_minute_tokens": rolling_tokens,
-            "tpm_limit": settings.gemini_tpm_limit,
             "min_interval_seconds": settings.gemini_min_interval_seconds,
             "estimated_next_request_tokens": estimated_next,
-            "daily_budget_reached": bool(
-                settings.gemini_rpd_limit and requests_today >= settings.gemini_rpd_limit
-            ),
-            "warning": warning,
         }
 
     async def storage_usage(self) -> dict[str, Any]:

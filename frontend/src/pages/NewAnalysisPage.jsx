@@ -75,12 +75,15 @@ export function NewAnalysisPage() {
     [providers, selectedProvider],
   );
 
-  // Pick a sensible default provider: the env default when configured,
-  // otherwise the first configured provider, otherwise the env default.
+  // Pick the persisted global default provider when configured, otherwise the
+  // env default, otherwise the first configured provider.
   useEffect(() => {
     if (!modelsQuery.data || selectedProvider) return;
     const configured = providers.filter((provider) => provider.configured);
     const fallback =
+      providers.find(
+        (provider) => provider.id === modelsQuery.data.global_default_provider && provider.configured,
+      ) ||
       providers.find(
         (provider) => provider.id === modelsQuery.data.default_provider && provider.configured,
       ) ||
@@ -90,7 +93,8 @@ export function NewAnalysisPage() {
     if (fallback) setSelectedProvider(fallback.id);
   }, [modelsQuery.data, providers, selectedProvider, setSelectedProvider]);
 
-  // Keep the model within the selected provider's selectable models.
+  // Keep the model within the selected provider's selectable models, defaulting
+  // to the persisted global model when it belongs to this provider.
   useEffect(() => {
     if (!modelsQuery.data || !selectedProviderData) return;
     const selectable = (selectedProviderData.models || []).filter((model) => model.selectable);
@@ -100,6 +104,7 @@ export function NewAnalysisPage() {
     }
     if (!selectable.some((model) => model.id === selectedModel)) {
       const fallback =
+        selectable.find((model) => model.id === modelsQuery.data.global_default_model) ||
         selectable.find((model) => model.is_default) ||
         selectable.find((model) => model.id === modelsQuery.data.default_model) ||
         selectable[0];

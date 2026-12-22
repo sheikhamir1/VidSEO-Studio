@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.core.config import settings
 
 pytest_plugins: list[str] = []
@@ -61,8 +63,58 @@ async def test_models_endpoint_reports_capabilities(client):
     assert data["default_model"] in data["selectable_models"]
 
 
-async def test_quota_endpoint_is_labelled_as_application_tracked(client):
+async def test_quota_endpoint_reports_actual_usage_without_limits(client):
     response = await client.get(f"{prefix}/system/quota")
     data = response.json()["data"]
     assert data["label"] == "Application-tracked usage"
-    assert data["rpd_limit"] >= 1
+    assert isinstance(data["requests_today"], int)
+    assert isinstance(data["tokens_today"], int)
+    # The tracker reports real usage only; it must not advertise quota limits.
+    for limit_field in ("rpd_limit", "rpm_limit", "tpm_limit", "daily_budget_reached"):
+        assert limit_field not in data
+
+
+async def test_global_model_selection_is_persisted(client):
+    """Settings → Model registry writes a server-side default for new analyses."""
+    models = (await client.get(f"{prefix}/system/models")).json()["data"]
+    original = {
+        "provider": models["global_default_provider"],
+        "model": models["global_default_model"],
+    }
+    configured = [
+        provider
+        for provider in models["providers"]
+        if provider["configured"] and any(model["selectable"] for model in provider["models"])
+    ]
+    if not configured:
+        pytest.skip("No configured provider with selectable models")
+
+    provider = next((item for item in configured if item["id"] == original["provider"]), configured[0])
+    target = next(
+        (model for model in provider["models"] if model["selectable"] and model["id"] != original["model"]),
+        None,
+    )
+    if target is None:
+        pytest.skip("Only one selectable model for the provider")
+
+    try:
+        response = await client.put(
+            f"{prefix}/system/models/selection",
+            json={"provider": provider["id"], "model": target["id"]},
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["global_default_provider"] == provider["id"]
+        assert data["global_default_model"] == target["id"]
+
+        refreshed = (await client.get(f"{prefix}/system/models")).json()["data"]
+        assert refreshed["global_default_provider"] == provider["id"]
+        assert refreshed["global_default_model"] == target["id"]
+
+        invalid = await client.put(
+            f"{prefix}/system/models/selection",
+            json={"provider": provider["id"], "model": "definitely-not-a-model"},
+        )
+        assert invalid.status_code == 422
+    finally:
+        await client.put(f"{prefix}/system/models/selection", json=original)

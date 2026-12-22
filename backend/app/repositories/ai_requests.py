@@ -129,6 +129,27 @@ class AIRequestRepository:
     async def rolling_minute_tokens(self, *, seconds: int = 60) -> int:
         return await self.tokens_since(utcnow() - timedelta(seconds=seconds))
 
+    async def tokens_today(self) -> int:
+        """Tokens actually reported by the provider for completed requests today.
+
+        Rows without a recorded total contribute their input + output totals
+        when available; estimates are never counted as spend.
+        """
+        now = utcnow()
+        start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        token_expression = func.coalesce(
+            AIRequestLog.actual_total_tokens,
+            func.coalesce(AIRequestLog.actual_input_tokens, 0)
+            + func.coalesce(AIRequestLog.actual_output_tokens, 0),
+        )
+        row = await self.session.scalar(
+            select(func.coalesce(func.sum(token_expression), 0)).where(
+                AIRequestLog.started_at >= start_of_day,
+                AIRequestLog.status != AIRequestStatus.PENDING.value,
+            )
+        )
+        return int(row or 0)
+
     async def requests_today(self) -> int:
         """Requests since 00:00 UTC - the budget the application itself tracks."""
         now = utcnow()

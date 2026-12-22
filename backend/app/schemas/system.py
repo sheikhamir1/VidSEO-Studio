@@ -101,25 +101,34 @@ class ModelsResponse(BaseModel):
     models: list[ModelProfile]
     default_model: str
     default_provider: str | None = None
+    #: Persisted global default (Settings → Model registry). New analyses
+    #: start from this until the user picks another model.
+    global_default_provider: str
+    global_default_model: str
     #: Model ids that may be selected right now (configured providers only).
     selectable_models: list[str] = []
     providers: list[ProviderCatalogEntry] = Field(default_factory=list)
 
 
+class ModelSelectionUpdate(BaseModel):
+    provider: str = Field(min_length=1, max_length=40)
+    model: str = Field(min_length=1, max_length=120)
+
+
 class QuotaResponse(BaseModel):
-    """Application-tracked usage only - never a claim about Google's own quota."""
+    """Actual application-tracked usage.
+
+    Deliberately contains no quota/limit values: this endpoint reports what
+    the application has already spent, never a claim about a provider limit.
+    """
 
     label: str = "Application-tracked usage"
     requests_today: int
-    rpd_limit: int
+    tokens_today: int
     rolling_minute_requests: int
-    rpm_limit: int
     rolling_minute_tokens: int
-    tpm_limit: int
     min_interval_seconds: float
     estimated_next_request_tokens: int | None = None
-    daily_budget_reached: bool = False
-    warning: str | None = None
 
 
 class CleanupResponse(BaseModel):

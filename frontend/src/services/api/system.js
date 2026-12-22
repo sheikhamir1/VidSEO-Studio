@@ -10,6 +10,11 @@ export async function getModels() {
   return unwrap(response);
 }
 
+export async function updateGlobalModelSelection({ provider, model }) {
+  const response = await apiClient.put('/system/models/selection', { provider, model });
+  return unwrap(response);
+}
+
 export async function getQuota() {
   const response = await apiClient.get('/system/quota');
   return unwrap(response);

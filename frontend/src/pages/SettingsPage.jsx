@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import DependencyChecklist from '../components/settings/DependencyChecklist';
 import ModelSelector from '../components/settings/ModelSelector';
@@ -15,8 +15,9 @@ import PageHeader from '../components/ui/PageHeader';
 import { PRODUCT_NAME } from '../constants';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useJobsQuery } from '../queries/jobs';
-import { useModelsQuery, useQuotaQuery, useSystemStatusQuery } from '../queries/system';
+import { useModelsQuery, useQuotaQuery, useSystemStatusQuery, useUpdateGlobalModelSelectionMutation } from '../queries/system';
 import { useNewAnalysisStore } from '../stores/newAnalysisStore';
+import { describeApiError } from '../utils/errors';
 import { formatDateTime } from '../utils/format';
 
 /**
@@ -31,27 +32,74 @@ export function SettingsPage() {
   const quotaQuery = useQuotaQuery();
   const jobsQuery = useJobsQuery({ page: 1, pageSize: 1 });
   const [refreshing, setRefreshing] = useState(false);
-  const selectedProvider = useNewAnalysisStore((state) => state.selectedProvider);
+  const uploadStatus = useNewAnalysisStore((state) => state.upload.status);
   const setSelectedProvider = useNewAnalysisStore((state) => state.setSelectedProvider);
-  const selectedModel = useNewAnalysisStore((state) => state.selectedModel);
   const setSelectedModel = useNewAnalysisStore((state) => state.setSelectedModel);
 
   const status = statusQuery.data;
   const providers = modelsQuery.data?.providers || [];
   const defaultProvider = modelsQuery.data?.default_provider || status?.ai_provider || '';
+  const globalProvider = modelsQuery.data?.global_default_provider || defaultProvider;
+  const globalModel =
+    modelsQuery.data?.global_default_model ||
+    modelsQuery.data?.default_model ||
+    status?.default_model ||
+    '';
   const recentJob = useMemo(() => jobsQuery.data?.items?.[0] || null, [jobsQuery.data]);
 
+  const [draft, setDraft] = useState({ provider: '', model: '' });
+  const [lastSaved, setLastSaved] = useState({ provider: '', model: '' });
+  const [saveError, setSaveError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const draftInitialized = useRef(false);
+  const updateGlobalMutation = useUpdateGlobalModelSelectionMutation();
+
+  const effectiveProviderId = draft.provider || globalProvider;
+  const effectiveProvider =
+    providers.find((entry) => entry.id === effectiveProviderId) || null;
+  const effectiveModel = draft.model || globalModel;
+
   useEffect(() => {
-    if (!modelsQuery.data || selectedProvider) return;
-    const catalog = modelsQuery.data.providers || [];
-    const preferredDefault = modelsQuery.data.default_provider || status?.ai_provider || 'gemini';
-    const fallback =
-      catalog.find((entry) => entry.id === preferredDefault && entry.configured) ||
-      catalog.find((entry) => entry.configured) ||
-      catalog.find((entry) => entry.id === preferredDefault) ||
-      preferredDefault;
-    setSelectedProvider(fallback);
-  }, [modelsQuery.data, status?.ai_provider, selectedProvider, setSelectedProvider]);
+    if (!modelsQuery.data || draftInitialized.current) return;
+    const next = { provider: globalProvider, model: globalModel };
+    setDraft(next);
+    setLastSaved(next);
+    draftInitialized.current = true;
+  }, [modelsQuery.data, globalProvider, globalModel]);
+
+  const saveSelection = async (next) => {
+    if (!next.provider || !next.model) return;
+    setSaveError(null);
+    setSaved(false);
+    try {
+      const data = await updateGlobalMutation.mutateAsync(next);
+      const persisted = {
+        provider: data.global_default_provider,
+        model: data.global_default_model,
+      };
+      setLastSaved(persisted);
+      setDraft(persisted);
+      setSaved(true);
+      // Keep New Analysis in sync when no upload/form is in flight.
+      if (uploadStatus === 'idle') {
+        setSelectedProvider(persisted.provider);
+        setSelectedModel(persisted.model);
+      }
+    } catch (error) {
+      setSaveError(describeApiError(error));
+      setDraft(lastSaved);
+    }
+  };
+
+  const handleProviderChange = (providerId) => {
+    setDraft({ provider: providerId, model: '' });
+    setSaved(false);
+    setSaveError(null);
+  };
+
+  const handleModelChange = (modelId) => {
+    void saveSelection({ provider: draft.provider, model: modelId });
+  };
 
   const configuredProviderLabels = useMemo(
     () =>
@@ -98,12 +146,12 @@ export function SettingsPage() {
                 { label: 'Application', value: status?.app_name || PRODUCT_NAME },
                 { label: 'Environment', value: status?.app_env || '—', mono: true },
                 {
-                  label: 'Default provider',
-                  value: status?.ai_provider_label
-                    ? `${status.ai_provider_label} (${status.ai_provider})`
-                    : status?.ai_provider || '—',
+                  label: 'Global default provider',
+                  value: effectiveProvider
+                    ? `${effectiveProvider.label} (${effectiveProviderId})`
+                    : effectiveProviderId || '—',
                 },
-                { label: 'Default model', value: status?.default_model || '—', mono: true },
+                { label: 'Global default model', value: effectiveModel || '—', mono: true },
                 {
                   label: 'Configured providers',
                   value: configuredProviderLabels.length
@@ -144,25 +192,31 @@ export function SettingsPage() {
         <Card>
           <CardHeader
             title="Model registry"
-            description="Pick the provider and model used for new analyses (stored per job, not globally)."
+            description="Global default provider and model for every new analysis. Persisted on the server, so it survives refreshes until you change it."
           />
-          <CardBody>
+          <CardBody className="space-y-3">
             <ModelSelector
               providers={providers}
-              provider={selectedProvider}
-              value={selectedModel}
-              defaultProvider={defaultProvider}
-              onProviderChange={(providerId) => {
-                setSelectedProvider(providerId);
-                setSelectedModel('');
-              }}
-              onModelChange={setSelectedModel}
+              provider={draft.provider}
+              value={draft.model}
+              onProviderChange={handleProviderChange}
+              onModelChange={handleModelChange}
               isLoading={modelsQuery.isLoading}
+              disabled={updateGlobalMutation.isPending}
             />
-            <p className="mt-3 text-xs text-muted">
-              Changing the selection here pre-fills the provider and model on the New Analysis page; existing
-              analyses keep the model they were created with.
-            </p>
+            {saveError ? (
+              <Alert variant="error" title={saveError.title}>
+                {saveError.detail || 'The global default was not changed.'}
+              </Alert>
+            ) : (
+              <p className="text-xs text-muted" aria-live="polite">
+                {updateGlobalMutation.isPending
+                  ? 'Saving global default…'
+                  : saved
+                    ? 'Saved globally. New analyses use this selection.'
+                    : 'Choose a model to save it as the global default.'}
+              </p>
+            )}
           </CardBody>
         </Card>
 

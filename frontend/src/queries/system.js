@@ -1,7 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { QUERY_KEYS } from '../constants';
-import { getModels, getQuota, getStorageUsage, getSystemStatus } from '../services/api/system';
+import {
+  getModels,
+  getQuota,
+  getStorageUsage,
+  getSystemStatus,
+  updateGlobalModelSelection,
+} from '../services/api/system';
+import { queryClient } from './queryClient';
 
 export function useSystemStatusQuery(options = {}) {
   return useQuery({
@@ -36,5 +43,12 @@ export function useStorageQuery() {
     queryKey: QUERY_KEYS.systemStorage,
     queryFn: getStorageUsage,
     staleTime: 30_000,
+  });
+}
+
+export function useUpdateGlobalModelSelectionMutation() {
+  return useMutation({
+    mutationFn: updateGlobalModelSelection,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.systemModels }),
   });
 }

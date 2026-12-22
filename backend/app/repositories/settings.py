@@ -17,7 +17,8 @@ class AppSettingsRepository:
         if record is None:
             record = AppSettings(
                 id=1,
-                default_model=env_settings.gemini_model,
+                default_provider=env_settings.ai_provider,
+                default_model=env_settings.provider_default_model(env_settings.ai_provider),
                 allowed_models=[],
                 gemini_rpm_limit=env_settings.gemini_rpm_limit,
                 gemini_tpm_limit=env_settings.gemini_tpm_limit,
