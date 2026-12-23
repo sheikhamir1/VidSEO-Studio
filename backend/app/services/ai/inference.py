@@ -6,6 +6,7 @@ Every AI call in the application goes through :func:`run_inference` so that
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import time
 from collections.abc import Awaitable, Callable
@@ -166,7 +167,6 @@ async def run_inference(
                 delay,
                 str(exc)[:200],
             )
-            import asyncio
 
             if await _aborted():
                 raise GeminiError(

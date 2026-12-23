@@ -194,6 +194,14 @@ class WorkerLoop:
         try:
             result = await self.orchestrator.process_job(job_id)
             logger.info("job_finished job_id=%s status=%s", job_id, result.status)
+        except asyncio.CancelledError:
+            # Worker shutdown cancelled this job: mark it CANCELED so it does
+            # not stay stuck in a non-terminal state (e.g. MAPPING).
+            try:
+                await self.orchestrator._finalize_canceled(job_id)
+            except Exception:
+                logger.warning("job_cancel_mark_failed job_id=%s", job_id, exc_info=True)
+            raise
         except Exception as exc:
             logger.error("job_processing_error job_id=%s error=%s", job_id, exc, exc_info=True)
         finally:

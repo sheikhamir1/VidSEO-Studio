@@ -50,7 +50,6 @@ from app.services.media.extraction import AudioExtractionService, chunk_filename
 from app.services.media.probe import MediaProbeService
 from app.services.prompts.defaults import MAP_SYSTEM_PROMPT
 from app.services.prompts.renderer import build_seo_context_values
-from app.services.seo.validator import SEOValidator  # noqa: F401  (documented dependency)
 from app.services.storage import StorageService
 from app.services.timeline.normalizer import TimelineNormalizer
 

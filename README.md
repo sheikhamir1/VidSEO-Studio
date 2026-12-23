@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/YouTube_SEO_Studio-5--youtube--seo--studio-blue?style=for-the-badge" alt="YouTube SEO Studio"/>
+  <img src="https://img.shields.io/badge/VidSEO_Studio-vid--seo--studio-blue?style=for-the-badge" alt="VidSEO Studio"/>
   <br/>
   <strong>Upload once. Let AI write your SEO. Publish metadata in one click.</strong>
   <br/>
@@ -10,7 +10,7 @@
 
 ## What this is
 
-**YouTube SEO Studio** is a specialized, local-first automation tool for people who run a
+**VidSEO Studio** is a specialized, local-first automation tool for people who run a
 YouTube channel. It is *not* a general-purpose AI app: every part of it exists for one job —
 turning a finished video into ranking-ready YouTube metadata and getting that metadata onto
 the video without copy-pasting between tools.
@@ -125,7 +125,7 @@ arbitrary compatible endpoints and providers without code changes.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                     Docker Compose (5-youtube-seo-studio)             │
+│                     Docker Compose (vid-seo-studio)             │
 │                                                                        │
 │  ┌─────────────────┐   ┌─────────────────────┐   ┌──────────────────┐  │
 │  │ PostgreSQL 16   │◀──│ Backend (FastAPI)   │◀──│ Frontend          │  │
@@ -157,10 +157,15 @@ arbitrary compatible endpoints and providers without code changes.
    rate-limited (1 concurrent, min-interval pacing, rolling RPM/TPM, daily cap), logged, and
    retried with backoff on transient errors. Output is saved as a new immutable SEO version.
 
-A single in-process worker (no Celery/Redis) claims queued jobs sequentially — this is why
-the backend must run with **one** Uvicorn worker. Crash recovery re-queues stalled jobs from
-their last completed stage; cancel/retry/regenerate are supported from the UI and API, and
-progress streams live over SSE.
+A single in-process worker loop (no Celery/Redis) claims and processes queued jobs
+concurrently — up to `worker_max_concurrent_jobs` (default 3) jobs at a time. The global
+rate limiter still serializes Gemini inference calls, so concurrent jobs only overlap during
+I/O-bound stages (FFmpeg extraction, chunking, SSE). The backend runs with **one**
+Uvicorn worker because the rate limiter is a process-wide singleton; multiple Uvicorn
+workers would each get their own independent rate limiter and break the
+one-inference-at-a-time guarantee. Crash recovery re-queues stalled jobs from their last
+completed stage; cancel/retry/regenerate are supported from the UI and API, and progress
+streams live over SSE.
 
 ### Frontend
 
@@ -211,7 +216,7 @@ see [AI providers](#ai-providers)).
 ```bash
 cp .env.example .env        # set AI_PROVIDER + that provider's API key
 docker compose up -d --build
-docker compose ps           # 5-youtube-seo-studio-* should be healthy
+docker compose ps           # vid-seo-studio-* should be healthy
 curl http://127.0.0.1:8000/api/v1/health
 ```
 
@@ -259,10 +264,10 @@ and never change; only the host bindings above are fixed.
 **If a fixed port is busy at startup:**
 
 1. **Identify what owns the port first** — never guess. E.g. `docker ps` (look for
-   `5-youtube-seo-studio-postgres` / `5-youtube-seo-studio-backend` /
-   `5-youtube-seo-studio-frontend`) and on Windows:
+   `vid-seo-studio-postgres` / `vid-seo-studio-backend` /
+   `vid-seo-studio-frontend`) and on Windows:
    `Get-NetTCPConnection -LocalPort <port> -State Listen` to find the owning process.
-2. **Owner is this project's own old session** (its `5-youtube-seo-studio-*` containers, or
+2. **Owner is this project's own old session** (its `vid-seo-studio-*` containers, or
    this project's native backend/frontend/database processes): **kill/stop that old session
    and restart this project.** Do not ask the user — restarting this same project is always allowed.
 3. **Owner is another project or process:** **stop and ask the user** — "This fixed port is
@@ -276,11 +281,15 @@ All configuration is via `.env` (copy `.env.example`). Key groups:
 
 | Group | Important variables |
 | --- | --- |
-| App | `APP_ENV`, `LOG_LEVEL` |
+| App | `APP_ENV`, `LOG_LEVEL`, `APP_NAME`, `API_V1_PREFIX`, `LOG_MAX_LINES` |
 | Database | `DATABASE_URL` (native; Docker overrides host), `POSTGRES_DB/USER/PASSWORD`, `POSTGRES_PORT=5430` |
 | AI provider | `AI_PROVIDER` (default provider: `gemini`/`openai`/`openrouter`/`nvidia`/`openai-compatible`/`mock`), `GEMINI_*`, `OPENAI_*`, `OPENROUTER_*`, `NVIDIA_*`, `OPENAI_COMPATIBLE_*`, `AI_COMPAT_TIMEOUT_SECONDS`, `AI_COMPAT_MAX_AUDIO_MB` |
-| AI pacing (all providers) | `GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_LIMIT`, `GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`, `MAX_SCHEMA_REPAIR_ATTEMPTS` |
-| Processing | `CHUNK_DURATION_SECONDS` (3600 Gemini / ~600 compatible), `CHUNK_OVERLAP_SECONDS`, `MAP_MAX_TOPICS_PER_CHUNK`, `AUDIO_FORMAT`, token budgets |
+| AI pacing (all providers) | `GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_LIMIT`, `GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`, `MAX_SCHEMA_REPAIR_ATTEMPTS`, `GEMINI_MAX_CONCURRENCY` |
+| Processing | `CHUNK_DURATION_SECONDS` (3600 Gemini / ~600 compatible), `CHUNK_OVERLAP_SECONDS`, `MAP_MAX_TOPICS_PER_CHUNK`, `AUDIO_FORMAT`, token budgets (`AUDIO_TOKENS_PER_SECOND`, `REDUCE_SAFE_INPUT_TOKENS`) |
+| Worker | `WORKER_POLL_INTERVAL_SECONDS`, `WORKER_STALE_SECONDS`, `WORKER_HEARTBEAT_SECONDS`, `WORKER_ERROR_BACKOFF_SECONDS`, `WORKER_ERROR_BACKOFF_MAX_SECONDS`, `worker_max_concurrent_jobs` |
+| Model discovery | `MODEL_DISCOVERY_ENABLED`, `MODEL_DISCOVERY_TIMEOUT_SECONDS`, `MAP_THINKING_LEVEL`, `REDUCE_THINKING_LEVEL` |
+| Timeline | `TIMELINE_SIMILARITY_THRESHOLD` (0.88), `TIMELINE_PROXIMITY_SECONDS` |
+| Storage / media | `STALE_UPLOAD_HOURS` (24), `FFMPEG_EXTRACT_TIMEOUT_SECONDS` (12h), `FFMPEG_CHUNK_TIMEOUT_SECONDS` (2h) |
 | Web/ports | `FRONTEND_PORT=8080`, `BACKEND_PORT=8000`, `CORS_ORIGINS`, `VITE_API_BASE_URL` (local only) |
 | YouTube | `YOUTUBE_REDIRECT_URI`, `YOUTUBE_FRONTEND_URL` (Docker: `8000`/`8080`; local: `8001`/`5173`) |
 
@@ -308,8 +317,8 @@ All configuration is via `.env` (copy `.env.example`). Key groups:
 ## Project structure
 
 ```
-5-youtube-seo-studio/
-├── docker-compose.yml          # postgres + backend + frontend (project: 5-youtube-seo-studio)
+vid-seo-studio/
+├── docker-compose.yml          # postgres + backend + frontend (project: vid-seo-studio)
 ├── DOCKER.md                   # Docker guide
 ├── .env.example                # configuration template (copy to .env)
 ├── backend/
@@ -351,7 +360,7 @@ automatically); integration/e2e suites use the `mock` provider against a real da
 ## Troubleshooting
 
 - **Page won't load / connection refused** — is Docker Desktop running? `docker compose ps`
-  should show the three `5-youtube-seo-studio-*` containers healthy. See the busy-port rules
+  should show the three `vid-seo-studio-*` containers healthy. See the busy-port rules
   above if a port is taken.
 - **Backend unhealthy** — `docker compose logs -f backend`. A failing migration stops the
   container on purpose; fix the error and recreate it.

@@ -1,4 +1,4 @@
-# Backend - YouTube SEO Studio
+# Backend - VidSEO Studio
 
 FastAPI application that contains the API layer, the persistent worker subsystem
 and the FFmpeg media pipeline.

@@ -221,7 +221,7 @@ async def create_job(
     job = await JobRepository(db).create(
         upload_session_id=upload.id,
         original_filename=upload.original_filename,
-        source_path=upload.temporary_path,  # moved into the job directory on first run
+        source_path=upload.temporary_path,  # moved into the job directory below
         source_size_bytes=upload.expected_size,
         status=JobStatus.QUEUED.value,
         stage=JobStage.PENDING.value,
@@ -243,6 +243,14 @@ async def create_job(
         seo_context=seo_context,
         cancel_requested=False,
     )
+    # Move the upload from the temp location into the job's source directory so
+    # that delete_job_files() captures it on job deletion.
+    destination = storage.move_upload_into_job(
+        upload_path=Path(upload.temporary_path),
+        job_id=job.id,
+        filename=upload.original_filename,
+    )
+    await JobRepository(db).update_fields(job.id, source_path=str(destination))
     await JobEventRepository(db).append(
         job_id=job.id,
         event_type="JOB_CREATED",
@@ -534,6 +542,15 @@ async def regenerate_seo(
     body = payload or {}
     template_id = body.get("prompt_template_id")
     model = body.get("selected_model")
+    template_uuid = None
+    if template_id:
+        try:
+            template_uuid = uuid.UUID(str(template_id))
+        except ValueError as exc:
+            raise NotFoundError(
+                "The prompt template ID is not a valid UUID.",
+                code=ErrorCode.PROMPT_TEMPLATE_NOT_FOUND,
+            ) from exc
     if model:
         provider = body.get("selected_provider") or (job.pipeline_config or {}).get("provider")
         await refresh_provider_models(resolve_provider(model, provider))
@@ -545,7 +562,7 @@ async def regenerate_seo(
     orchestrator = await get_orchestrator()
     result_id = await orchestrator.regenerate_seo(
         job_id=job_id,
-        prompt_template_id=uuid.UUID(str(template_id)) if template_id else None,
+        prompt_template_id=template_uuid,
         model=model,
         provider=body.get("selected_provider"),
     )

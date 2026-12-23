@@ -46,7 +46,7 @@ First MVP release — local-first AI YouTube SEO generation and publishing.
   frontend) with fixed ports — PostgreSQL `5430`, Docker backend `8000`,
   Docker frontend `8080`, local backend `8001`, Vite dev `5173` — so local
   and Docker modes can run at the same time. Images/containers are named
-  with the `5-youtube-seo-studio-` prefix.
+  with the `vid-seo-studio-` prefix.
 - Multiple AI providers: Google Gemini (default), OpenAI, OpenRouter, and
   NVIDIA NIM via one OpenAI-compatible client (inline MP3 audio, per-model
   audio/structured-output dialects in the model registry), a fully generic

@@ -1,4 +1,4 @@
-# YouTube SEO Studio - convenience commands.
+# VidSEO Studio - convenience commands.
 # Windows users: equivalent direct commands are documented in README.md.
 
 SHELL := /bin/bash

@@ -430,9 +430,9 @@ export function JobDetailPage() {
                     Request estimate (pre-flight)
                   </p>
                   <p className="mt-1 text-sm text-muted">
-                    {formatNumber(jobQuery.preflight.chunk_count)} chunk request(s) plus{' '}
-                    {jobQuery.preflight.reduce_requests ?? 1} Reduce request ·≈{' '}
-                    {formatNumber(jobQuery.preflight.total_estimated_tokens)} tokens
+                    {formatNumber(jobQuery.preflight.estimated_chunks)} chunk request(s) plus{' '}
+                    {jobQuery.preflight.estimated_reduce_requests ?? 1} Reduce request ·≈{' '}
+                    {formatNumber(jobQuery.preflight.estimated_total_tokens)} tokens
                     {jobQuery.preflight.warning ? ` · ${jobQuery.preflight.warning}` : ''}
                   </p>
                 </div>

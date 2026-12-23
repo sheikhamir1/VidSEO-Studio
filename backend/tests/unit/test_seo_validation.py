@@ -167,7 +167,7 @@ def _payload(**overrides):
         "description": (
             "A full session on retrieval-augmented generation, embeddings and vector search.\n\n"
             "Chapters:\n00:00 Introduction\n05:00 Core concepts\n20:00 Worked example\n\n"
-            "Recorded locally and analysed with YouTube SEO Studio."
+            "Recorded locally and analysed with VidSEO Studio."
         ),
         "tags": ["RAG", "embeddings", "vector search", "machine learning"],
         "seo_score": 87,

@@ -162,7 +162,7 @@ async def _fetch_openai_style_models(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     if provider == "openrouter":
-        headers["X-Title"] = "YouTube SEO Studio"
+        headers["X-Title"] = "VidSEO Studio"
         if settings.openrouter_http_referer:
             headers["HTTP-Referer"] = settings.openrouter_http_referer
     async with httpx.AsyncClient(

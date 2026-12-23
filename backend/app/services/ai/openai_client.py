@@ -213,7 +213,7 @@ class OpenAICompatibleClient:
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         if self._provider == "openrouter":
-            headers["X-Title"] = "YouTube SEO Studio"
+            headers["X-Title"] = "VidSEO Studio"
             if self._http_referer:
                 headers["HTTP-Referer"] = self._http_referer
 

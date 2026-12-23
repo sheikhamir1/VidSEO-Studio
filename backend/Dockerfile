@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# YouTube SEO Studio - backend image (FastAPI + persistent worker + FFmpeg)
+# VidSEO Studio - backend image (FastAPI + persistent worker + FFmpeg)
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim
 

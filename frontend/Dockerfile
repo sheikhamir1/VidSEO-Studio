@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# YouTube SEO Studio - frontend image
+# VidSEO Studio - frontend image
 # Stage 1 builds the Vite bundle, stage 2 serves it with Nginx.
 # ---------------------------------------------------------------------------
 FROM node:20-alpine AS build

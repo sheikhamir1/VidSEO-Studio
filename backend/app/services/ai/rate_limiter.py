@@ -166,13 +166,27 @@ class GeminiRateLimiter:
                 await self.clock.sleep(slice_seconds)
                 remaining -= slice_seconds
 
+        # Compute the pacing decision under the lock, then sleep outside it so a
+        # cancel can interrupt the wait and other requests can compute their own
+        # decisions in parallel.
         async with self._lock:
             decision = await self._compute_decision(estimated_tokens=estimated_tokens)
-            if decision.wait_seconds > 0:
+
+        if decision.wait_seconds > 0:
+            logger.info("rate_limiter_wait seconds=%.1f reason=%s", decision.wait_seconds, decision.reason)
+            await _sleep_interruptibly(decision.wait_seconds)
+
+        # Re-acquire the lock: another request may have started while we slept.
+        async with self._lock:
+            # Re-check: another request may have started while we slept.
+            recheck = await self._compute_decision(estimated_tokens=estimated_tokens)
+            if recheck.wait_seconds > 0:
                 logger.info(
-                    "rate_limiter_wait seconds=%.1f reason=%s", decision.wait_seconds, decision.reason
+                    "rate_limiter_wait seconds=%.1f reason=%s",
+                    recheck.wait_seconds,
+                    recheck.reason,
                 )
-                await _sleep_interruptibly(decision.wait_seconds)
+                await _sleep_interruptibly(recheck.wait_seconds)
             await self._semaphore.acquire()
             self._last_start_monotonic = self.clock.monotonic()
             self._last_error = None

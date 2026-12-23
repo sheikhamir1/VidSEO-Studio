@@ -109,7 +109,7 @@ async def root() -> JSONResponse:
                 "version": "0.1.0",
                 "api": settings.api_v1_prefix,
                 "docs": "/docs" if settings.enable_docs else None,
-                "message": "YouTube SEO Studio API. The user interface is served by the frontend.",
+                "message": "VidSEO Studio API. The user interface is served by the frontend.",
             },
             "message": "OK",
             "error": None,

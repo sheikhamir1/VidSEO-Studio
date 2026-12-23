@@ -26,7 +26,7 @@ class Settings(BaseSettings):
 
     # Application -----------------------------------------------------------
     app_env: str = "development"
-    app_name: str = "YouTube SEO Studio"
+    app_name: str = "VidSEO Studio"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
     # Plain-text file log (rotated at log_max_lines lines, app1.log, app2.log...).

@@ -126,7 +126,7 @@ const USE_CASES = [
 const FAQ = [
   {
     q: 'Do I need an account?',
-    a: 'No. YouTube SEO Studio is local-first: no sign-up, no cloud account, no analytics. Your data stays in local folders and a local PostgreSQL database.',
+    a: 'No. VidSEO Studio is local-first: no sign-up, no cloud account, no analytics. Your data stays in local folders and a local PostgreSQL database.',
   },
   {
     q: 'Where is my video processed?',
@@ -171,7 +171,7 @@ function Mockup() {
           <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
           <span className="ml-2 truncate rounded-md bg-[var(--landing-surface)] px-3 py-1 text-[11px] text-[var(--landing-muted)] font-medium">
-            youtube-seo-studio · processing
+            vid-seo-studio · processing
           </span>
         </div>
 
@@ -310,7 +310,7 @@ export default function LandingPage() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-cyan-400 text-[#0a0a12]">
               <Youtube className="h-4 w-4" />
             </span>
-            <span className="text-sm font-semibold tracking-tight">YouTube SEO Studio</span>
+            <span className="text-sm font-semibold tracking-tight">VidSEO Studio</span>
           </Link>
           <nav className="hidden items-center gap-6 text-sm text-[var(--landing-muted)] font-medium md:flex">
             <a href="#features" className="transition-colors hover:text-[var(--landing-text)]">
@@ -371,7 +371,7 @@ export default function LandingPage() {
                   people click.
                 </h1>
                 <p className="mt-6 max-w-xl text-base leading-relaxed text-[var(--landing-muted)] font-medium sm:text-lg">
-                  Upload a long-form video. YouTube SEO Studio extracts the audio, maps the ideas with
+                  Upload a long-form video. VidSEO Studio extracts the audio, maps the ideas with
                   AI, and returns a validated title, description, tags and chapters — then helps you
                   publish them in one click.
                 </p>
@@ -567,7 +567,7 @@ export default function LandingPage() {
                 <Youtube className="h-3.5 w-3.5" />
               </span>
               <div>
-                <p className="text-sm font-semibold">YouTube SEO Studio</p>
+                <p className="text-sm font-semibold">VidSEO Studio</p>
                 <p className="text-xs text-[var(--landing-muted)] font-medium">
                   Local-first AI YouTube SEO. Binds to 127.0.0.1. No accounts, no analytics.
                 </p>
@@ -589,7 +589,7 @@ export default function LandingPage() {
             </nav>
           </div>
           <div className="mt-6 flex flex-col gap-2 border-t border-[var(--landing-border)] pt-4 text-[11px] text-[var(--landing-muted)] font-medium sm:flex-row sm:items-center sm:justify-between">
-            <p>© {new Date().getFullYear()} YouTube SEO Studio. Built with FastAPI, React and AI providers.</p>
+            <p>© {new Date().getFullYear()} VidSEO Studio. Built with FastAPI, React and AI providers.</p>
             <p className="flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400/80" /> Your files never leave your machine
               except the audio chunk sent to the AI provider.

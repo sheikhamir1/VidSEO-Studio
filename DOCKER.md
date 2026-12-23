@@ -1,7 +1,7 @@
-# Docker Guide — YouTube SEO Studio
+# Docker Guide — VidSEO Studio
 
 Everything in this project runs locally with **one Docker Compose file** (project name
-`5-youtube-seo-studio`): PostgreSQL + FastAPI backend (with its in-process job worker) +
+`vid-seo-studio`): PostgreSQL + FastAPI backend (with its in-process job worker) +
 React frontend behind Nginx. No Redis, no Celery, no separate worker container — the backend
 process *is* the worker, so it must always run as exactly **one** Uvicorn worker.
 
@@ -12,9 +12,9 @@ For product/architecture details see [README.md](README.md).
 
 | Service | Image | Container name | Host port (your PC) | Internal port |
 | --- | --- | --- | --- | --- |
-| `postgres` | `postgres:alpine` (PostgreSQL 16) | `5-youtube-seo-studio-postgres` | `127.0.0.1:5430` | 5432 |
-| `backend` | `5-youtube-seo-studio-backend` (built from `./backend`) | `5-youtube-seo-studio-backend` | `127.0.0.1:8000` | 8000 |
-| `frontend` | `5-youtube-seo-studio-frontend` (built from `./frontend`) | `5-youtube-seo-studio-frontend` | `127.0.0.1:8080` | 80 (Nginx) |
+| `postgres` | `postgres:alpine` (PostgreSQL 16) | `vid-seo-studio-postgres` | `127.0.0.1:5430` | 5432 |
+| `backend` | `vid-seo-studio-backend` (built from `./backend`) | `vid-seo-studio-backend` | `127.0.0.1:8000` | 8000 |
+| `frontend` | `vid-seo-studio-frontend` (built from `./frontend`) | `vid-seo-studio-frontend` | `127.0.0.1:8080` | 80 (Nginx) |
 
 - Startup order is strict: frontend waits for a **healthy** backend, backend waits for a
   **healthy** PostgreSQL (`depends_on: condition: service_healthy`).
@@ -41,7 +41,7 @@ For product/architecture details see [README.md](README.md).
 
 ```bash
 docker compose up -d --build     # build images + start everything (detached)
-docker compose ps                # container status (5-youtube-seo-studio-*)
+docker compose ps                # container status (vid-seo-studio-*)
 docker compose logs -f           # follow all logs
 docker compose logs -f backend   # just the backend (API + worker)
 docker compose stop              # stop containers, keep data
@@ -162,7 +162,7 @@ This is supported and conflict-free by design:
 | Uploads fail with 413 | Parts are 32 MiB and Nginx allows 64 MiB bodies / 600 s — if you changed part size upward, keep it below the Nginx limit. |
 | `.env` change had no effect | Recreate the container (`up -d --force-recreate <service>`); restart alone does not re-read interpolated env. Code changes need a rebuild. |
 | YouTube connect 500s | `client_secrets.json` must exist at the repo root and the redirect URI in `.env`/Google Console must match `http://localhost:8000/api/v1/youtube/auth/callback` exactly. Recreate the backend after fixing. |
-| Old images lying around | `docker images | grep youtube-seo-studio` — remove stale pre-`5-` images (`youtube-seo-studio-backend`, `yss-*` containers) with `docker rm`/`docker rmi` once the `5-youtube-seo-studio-*` stack is verified. |
+| Old images lying around | `docker images | grep vid-seo-studio` — remove stale pre-`vid-` images (`vid-seo-studio-backend`, `yss-*` containers) with `docker rm`/`docker rmi` once the `vid-seo-studio-*` stack is verified. |
 
 ## Production-local notes
 

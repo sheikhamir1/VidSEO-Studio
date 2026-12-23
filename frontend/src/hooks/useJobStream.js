@@ -55,6 +55,7 @@ export function useJobStream(jobId, { enabled = true, onStatusChange, onTerminal
   const terminalRef = useRef(false);
   const statusChangeRef = useRef(onStatusChange);
   const terminalRefCb = useRef(onTerminal);
+  const lastEventIdRef = useRef(null);
 
   statusChangeRef.current = onStatusChange;
   terminalRefCb.current = onTerminal;
@@ -67,7 +68,9 @@ export function useJobStream(jobId, { enabled = true, onStatusChange, onTerminal
 
     const connect = () => {
       if (closedRef.current) return;
-      const url = apiUrl(`/jobs/${jobId}/events/stream`);
+      const url = lastEventIdRef.current
+        ? apiUrl(`/jobs/${jobId}/events/stream?last_event_id=${lastEventIdRef.current}`)
+        : apiUrl(`/jobs/${jobId}/events/stream`);
       const source = new EventSource(url);
       sourceRef.current = source;
 
@@ -119,6 +122,8 @@ export function useJobStream(jobId, { enabled = true, onStatusChange, onTerminal
         source.addEventListener(eventName, (message) => {
           try {
             const payload = JSON.parse(message.data);
+            // Track the last event ID so reconnects resume from the right place.
+            if (typeof payload.id === 'number') lastEventIdRef.current = payload.id;
             setEvents((previous) => [...previous.slice(-MAX_EVENTS + 1), payload]);
           } catch {
             /* ignore malformed frames */

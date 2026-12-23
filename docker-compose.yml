@@ -1,13 +1,13 @@
-# YouTube SEO Studio - local production-style stack.
+# VidSEO Studio - local production-style stack.
 # Exactly three services: postgres, backend, frontend.
 # The backend process contains the persistent worker subsystem (no separate
 # worker container, no Redis, no Celery).
-name: 5-youtube-seo-studio
+name: vid-seo-studio
 
 services:
   postgres:
     image: postgres:alpine
-    container_name: 5-youtube-seo-studio-postgres
+    container_name: vid-seo-studio-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-youtube_seo_studio}
@@ -33,7 +33,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: 5-youtube-seo-studio-backend
+    container_name: vid-seo-studio-backend
     restart: unless-stopped
     depends_on:
       postgres:
@@ -44,8 +44,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-youtube_seo_studio}
       DATA_DIR: /app/data
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
-      GEMINI_ALLOWED_MODELS: ${GEMINI_ALLOWED_MODELS:-gemini-3.5-flash,gemini-3.8-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_ALLOWED_MODELS: ${GEMINI_ALLOWED_MODELS:-gemini-3.5-flash-lite,gemini-3.8-flash}
       GEMINI_RPM_LIMIT: ${GEMINI_RPM_LIMIT:-15}
       GEMINI_TPM_LIMIT: ${GEMINI_TPM_LIMIT:-250000}
       GEMINI_RPD_LIMIT: ${GEMINI_RPD_LIMIT:-500}
@@ -109,7 +109,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: 5-youtube-seo-studio-frontend
+    container_name: vid-seo-studio-frontend
     restart: unless-stopped
     depends_on:
       backend:
