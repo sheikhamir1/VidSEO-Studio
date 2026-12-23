@@ -111,6 +111,12 @@ def build_seo_context_values(
         "seo_language": seo_context.get("seo_language") or "auto",
         "content_type": seo_context.get("content_type") or "auto",
         "tone": seo_context.get("tone") or "auto",
+        # The per-job chapter toggle (default on) is exposed so a template can
+        # branch on it, and the Reduce phase also receives it directly.
+        "generate_chapters_for_long_videos": seo_context.get("generate_chapters_for_long_videos")
+        if seo_context.get("generate_chapters_for_long_videos") is not None
+        else True,
+        "fixed_description_block": (seo_context.get("fixed_description_block") or "").strip(),
         "timeline_json": json.dumps(timeline, ensure_ascii=False, indent=2),
         "timeline_text": "\n".join(timeline_lines) if timeline_lines else "(empty timeline)",
     }
@@ -136,4 +142,9 @@ def build_reduce_prompts(
     system_prompt = "\n\n".join(
         part for part in (REDUCE_PLATFORM_INSTRUCTIONS, template_system_prompt.strip()) if part
     )
+    # Per-job guidance (chapter toggle / data-driven chapter count) is injected
+    # after the platform rules so it always wins over generic wording.
+    guidance = context.get("chapter_guidance")
+    if guidance:
+        system_prompt = f"{system_prompt}\n\n{guidance}"
     return system_prompt, rendered_user

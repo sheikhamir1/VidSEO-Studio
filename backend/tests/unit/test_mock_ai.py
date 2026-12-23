@@ -129,7 +129,13 @@ class TestMockReducePayload:
 
     def test_reduce_payload_has_three_or_more_spaced_chapters(self):
         payload = MockGeminiClient()._seo_payload(self._reduce_prompt())
-        output, _report = SEOValidator(video_duration_seconds=4320.0).validate(payload)
+        output, _report = SEOValidator(
+            video_duration_seconds=4320.0,
+            allowed_chapter_timestamps=[topic["start_seconds"] for topic in SAMPLE_TIMELINE],
+            allowed_chapter_windows=[
+                (topic["start_seconds"], topic["end_seconds"]) for topic in SAMPLE_TIMELINE
+            ],
+        ).validate(payload)
         seconds = [_chapter_seconds(line) for line in output.description.splitlines() if _is_chapter(line)]
         assert len(seconds) >= 3
         assert seconds == sorted(seconds)
@@ -139,7 +145,13 @@ class TestMockReducePayload:
     def test_reduce_payload_ignores_timestamps_beyond_the_video(self):
         prompt = self._reduce_prompt().replace("4320", "120")
         payload = MockGeminiClient()._seo_payload(prompt)
-        output, report = SEOValidator(video_duration_seconds=120.0).validate(payload)
+        output, report = SEOValidator(
+            video_duration_seconds=120.0,
+            allowed_chapter_timestamps=[topic["start_seconds"] for topic in SAMPLE_TIMELINE],
+            allowed_chapter_windows=[
+                (topic["start_seconds"], topic["end_seconds"]) for topic in SAMPLE_TIMELINE
+            ],
+        ).validate(payload)
         assert report["chapter_validation"]["valid"] is True
         seconds = [_chapter_seconds(line) for line in output.description.splitlines() if _is_chapter(line)]
         assert seconds and all(seconds <= 120 for seconds in seconds)

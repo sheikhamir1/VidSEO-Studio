@@ -10,7 +10,16 @@ from __future__ import annotations
 TITLE_MAX_CHARS = 100
 DESCRIPTION_MAX_CHARS = 5000
 DESCRIPTION_WARNING_CHARS = 4500
-MIN_CHAPTERS_LONG_FORM = 0
+# Minimum chapters required for long-form content when the user enabled
+# "generate chapters for long videos" (per-job toggle, default on). Short clips
+# or toggled-off jobs require no minimum: the timeline itself decides how many
+# chapters are produced. Never hard-code a number such as 5 - the Reduce phase
+# emits one chapter per meaningful timeline section and the validator only
+# enforces this floor when the toggle is on.
+MIN_CHAPTERS_LONG_FORM = 5
+# Below this duration the "long video" chapter requirement is off by default,
+# unless the user explicitly turns the toggle on for that job.
+SHORT_VIDEO_THRESHOLD_SECONDS = 300
 MIN_CHAPTER_SPACING_SECONDS = 10.0
 MAX_TAGS = 60
 TAG_MAX_CHARS = 60

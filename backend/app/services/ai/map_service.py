@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from app.core.config import settings
@@ -62,6 +63,7 @@ class GeminiMapService:
         audio_start_offset_seconds: float = 0.0,
         content_language: str = "auto",
         max_topics: int | None = None,
+        should_abort: Callable[[], bool] | Callable[[], Any] | None = None,
     ) -> None:
         self.client = client
         self.limiter = limiter
@@ -72,6 +74,9 @@ class GeminiMapService:
         self.audio_start_offset_seconds = audio_start_offset_seconds
         self.content_language = content_language
         self.max_topics = max_topics or settings.map_max_topics_per_chunk
+        # Optional cancellation probe, consulted inside the retry/backoff loop so
+        # a user Cancel takes effect immediately instead of at the next chunk.
+        self.should_abort = should_abort
 
     def build_user_prompt(self, *, chunk_index: int, chunk_start: float, duration: float) -> str:
         return MAP_USER_PROMPT_TEMPLATE.format(
@@ -214,6 +219,7 @@ class GeminiMapService:
             limiter=self.limiter,
             max_retries=settings.max_gemini_retries,
             on_retry=_on_retry,
+            should_abort=self.should_abort,
         )
 
         clamps = response.payload.pop("_clamps", [])

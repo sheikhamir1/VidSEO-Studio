@@ -230,6 +230,68 @@ async def test_cancellation_stops_the_pipeline(orchestrator: JobOrchestrator, pr
         assert all(chunk.status != "PROCESSING" for chunk in await _chunks(session, job_id))
 
 
+async def test_cancel_during_inflight_map_call_is_cancelled_not_failed(orchestrator, prepared_job):
+    """Cancel requested while a Map inference is in flight must end CANCELED.
+
+    Regression: before the fix, an in-flight AI call (or its backoff) kept the
+    job running and could finish as FAILED instead of CANCELED.
+    """
+    import asyncio
+
+    job_id = prepared_job
+    release = asyncio.Event()
+
+    class BlockingClient:
+        provider_name = "blocking"
+
+        async def upload_file(self, *a, **k):
+            raise AssertionError("not used")
+
+        async def wait_until_ready(self, f):
+            return f
+
+        async def generate_structured(self, **kwargs):
+            # Block until the test cancels, then return an empty topic payload.
+            await release.wait()
+            from app.services.ai.client import StructuredResponse, UsageMetadata
+
+            return StructuredResponse(
+                payload={"topics": []},
+                usage=UsageMetadata(1, 1, 2),
+                raw_text="",
+                finish_reason="STOP",
+            )
+
+        async def delete_file(self, f):
+            return None
+
+    async def cancel_later():
+        # Let the job start mapping, then cancel while the call is blocked.
+        await asyncio.sleep(0.3)
+        async with session_scope() as session:
+            await JobRepository(session).update_fields(
+                job_id, cancel_requested=True, status=JobStatus.CANCEL_REQUESTED.value
+            )
+        release.set()
+
+    cancel_task = asyncio.create_task(cancel_later())
+    blocking = JobOrchestrator(
+        client=BlockingClient(),  # type: ignore[arg-type]
+        limiter=orchestrator.limiter,
+        storage=StorageService(),
+    )
+    try:
+        result = await blocking.process_job(job_id)
+    finally:
+        cancel_task.cancel()
+
+    assert result.status == JobStatus.CANCELED.value, result.message
+    async with session_scope() as session:
+        job = await JobRepository(session).get(job_id)
+        assert job is not None
+        assert job.status == JobStatus.CANCELED.value
+
+
 async def _chunks(session, job_id):
     from app.repositories.chunks import ChunkRepository
 

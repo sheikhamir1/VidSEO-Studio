@@ -6,6 +6,7 @@ Every AI call in the application goes through :func:`run_inference` so that
 
 from __future__ import annotations
 
+import inspect
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -49,7 +50,7 @@ async def run_inference(
     backoff_base_seconds: float = BACKOFF_BASE_SECONDS,
     backoff_max_seconds: float = BACKOFF_MAX_SECONDS,
     on_retry: Callable[[AttemptOutcome], Awaitable[None] | None] | None = None,
-    should_abort: Callable[[], bool] | None = None,
+    should_abort: Callable[[], bool] | Callable[[], Awaitable[bool]] | None = None,
 ) -> StructuredResponse:
     """Execute one inference request with pacing and bounded retries.
 
@@ -61,8 +62,35 @@ async def run_inference(
     """
     last_error: Exception | None = None
 
+    async def _aborted() -> bool:
+        if should_abort is None:
+            return False
+        result = should_abort()
+        if inspect.isawaitable(result):
+            result = await result
+        return bool(result)
+
+    async def _sleep_interruptibly(seconds: float) -> None:
+        """Sleep while watching for cancellation every 0.5s.
+
+        Without this a long backoff (or a long rate-limiter wait) would hold the
+        job open and make the user's Cancel appear to do nothing. Returns early
+        when the job was canceled.
+        """
+        remaining = max(0.0, seconds)
+        while remaining > 0:
+            if await _aborted():
+                raise GeminiError(
+                    "Inference aborted because the job was canceled.",
+                    code=ErrorCode.JOB_CANCELED,
+                    http_status=409,
+                )
+            slice_seconds = min(0.5, remaining)
+            await asyncio.sleep(slice_seconds)
+            remaining -= slice_seconds
+
     for attempt in range(1, max_retries + 2):
-        if should_abort and should_abort():
+        if await _aborted():
             raise GeminiError(
                 "Inference aborted because the job was canceled.",
                 code=ErrorCode.JOB_CANCELED,
@@ -70,7 +98,14 @@ async def run_inference(
             )
 
         # Pacing is enforced for every attempt, including retries.
-        await limiter.acquire(estimated_tokens=estimated_input_tokens)
+        await limiter.acquire(estimated_tokens=estimated_input_tokens, should_abort=should_abort)
+        if await _aborted():
+            limiter.release()
+            raise GeminiError(
+                "Inference aborted because the job was canceled.",
+                code=ErrorCode.JOB_CANCELED,
+                http_status=409,
+            )
         log_record = None
         if ai_repo is not None:
             log_record = await ai_repo.start(
@@ -133,13 +168,13 @@ async def run_inference(
             )
             import asyncio
 
-            if should_abort and should_abort():
+            if await _aborted():
                 raise GeminiError(
                     "Inference aborted because the job was canceled.",
                     code=ErrorCode.JOB_CANCELED,
                     http_status=409,
-                )
-            await asyncio.sleep(delay)
+                ) from exc
+            await _sleep_interruptibly(delay)
             continue
 
         # Success: capture real usage when the SDK exposes it.

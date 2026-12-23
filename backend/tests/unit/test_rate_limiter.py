@@ -52,10 +52,13 @@ async def test_limiter_waits_between_request_starts(fake_clock, fake_history):
 
     # Only 18 s later, the limiter must wait the remaining 42 s.
     fake_clock.advance(18)
+    before = len(fake_clock.sleeps)
     decision = await limiter.acquire(estimated_tokens=1000)
     limiter.release()
     assert decision.wait_seconds == pytest.approx(42.0)
-    assert fake_clock.sleeps[-1] == pytest.approx(42.0)
+    # The pacing wait may be delivered in slices (so a cancel can interrupt it),
+    # so assert the total waited, not a single sleep call.
+    assert sum(fake_clock.sleeps[before:]) == pytest.approx(42.0)
 
 
 async def test_restart_safety_uses_persisted_history(fake_clock, fake_history):

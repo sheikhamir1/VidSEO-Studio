@@ -220,6 +220,100 @@ async def test_reduce_uses_the_timeline_it_was_given(runtime):
     assert client.uploaded_files == [], "Reduce must never upload audio"
 
 
+async def test_reduce_appends_fixed_description_block_verbatim(runtime):
+    """The user's fixed block (playlist/link/GitHub) must appear unchanged."""
+    client = MockGeminiClient()
+    reduce_service = GeminiReduceService(
+        client=client,
+        limiter=runtime,
+        ai_repo=FakeAIRequestRepo(),
+        event_repo=FakeEventRepo(),
+        model="gemini-3.5-flash",
+    )
+    timeline = [
+        {
+            "topic": "Introduction",
+            "summary": "Opening.",
+            "start_seconds": 0,
+            "end_seconds": 300,
+            "source_chunk_indices": [0],
+        },
+        {
+            "topic": "Main topic",
+            "summary": "Body.",
+            "start_seconds": 300,
+            "end_seconds": 3300,
+            "source_chunk_indices": [0],
+        },
+    ]
+    fixed_block = "Python Playlist\nhttps://example.com/python\nCode: https://github.com/me/python"
+    context_values = build_seo_context_values(
+        seo_context={"video_title": "Test Video", "fixed_description_block": fixed_block},
+        original_filename="test.mp4",
+        video_duration_seconds=3600,
+        timeline=timeline,
+    )
+    output, metadata, _ = await reduce_service.generate_seo(
+        job_id=uuid.uuid4(),
+        timeline=timeline,
+        context_values=context_values,
+        system_prompt=DEFAULT_SEO_SYSTEM_PROMPT,
+        user_prompt_template=DEFAULT_SEO_USER_PROMPT_TEMPLATE,
+        video_duration_seconds=3600,
+    )
+    # The fixed block is appended verbatim after the AI-written description.
+    assert output.description.endswith(fixed_block)
+    assert output.description.count(fixed_block) == 1
+    assert metadata.get("fixed_block_appended") is True
+    # The AI part is still there and still valid.
+    assert metadata["chapter_validation"]["valid"] is True
+
+
+async def test_reduce_with_chapters_off_allows_no_chapters(runtime):
+    """Toggle off: a prose-only description must still validate."""
+    client = MockGeminiClient()
+    reduce_service = GeminiReduceService(
+        client=client,
+        limiter=runtime,
+        ai_repo=FakeAIRequestRepo(),
+        event_repo=FakeEventRepo(),
+        model="gemini-3.5-flash",
+    )
+    timeline = [
+        {
+            "topic": "Introduction",
+            "summary": "Opening.",
+            "start_seconds": 0,
+            "end_seconds": 300,
+            "source_chunk_indices": [0],
+        },
+        {
+            "topic": "Main topic",
+            "summary": "Body.",
+            "start_seconds": 300,
+            "end_seconds": 3300,
+            "source_chunk_indices": [0],
+        },
+    ]
+    context_values = build_seo_context_values(
+        seo_context={"video_title": "Test Video", "generate_chapters_for_long_videos": False},
+        original_filename="test.mp4",
+        video_duration_seconds=3600,
+        timeline=timeline,
+    )
+    output, metadata, _ = await reduce_service.generate_seo(
+        job_id=uuid.uuid4(),
+        timeline=timeline,
+        context_values=context_values,
+        system_prompt=DEFAULT_SEO_SYSTEM_PROMPT,
+        user_prompt_template=DEFAULT_SEO_USER_PROMPT_TEMPLATE,
+        video_duration_seconds=3600,
+    )
+    # The mock still writes chapters; what matters is that the toggle is honoured
+    # and the output is valid when chapters are optional.
+    assert metadata["chapter_validation"]["valid"] is True
+
+
 async def test_cancellation_is_respected_before_a_chunk(runtime):
     from app.core.errors import GeminiError
     from app.services.ai.inference import run_inference

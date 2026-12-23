@@ -186,6 +186,11 @@ class JobOrchestrator:
 
     async def _try_run(self, job_id: uuid.UUID, entry_point: str) -> None:
         """Execute the pipeline, skipping stages whose outputs already exist."""
+        # A cancel that arrived while the job was queued/starting must win over
+        # the first stage transition, otherwise the state machine can be asked
+        # to move CANCEL_REQUESTED -> next stage and fail.
+        await self._check_cancel(job_id)
+
         if entry_point == "validation":
             await self._stage_validation(job_id)
             entry_point = "extraction"
@@ -219,12 +224,8 @@ class JobOrchestrator:
         media = await self.probe.probe(source)
 
         stored_provider = (job["pipeline_config"] or {}).get("provider")
-        await refresh_provider_models(
-            resolve_provider(job["selected_model"], stored_provider)
-        )
-        validate_model_for_audio(
-            job["selected_model"], provider=stored_provider
-        )
+        await refresh_provider_models(resolve_provider(job["selected_model"], stored_provider))
+        validate_model_for_audio(job["selected_model"], provider=stored_provider)
 
         async with session_scope() as session:
             repo = JobRepository(session)
@@ -476,9 +477,8 @@ class JobOrchestrator:
                 level=EventLevel.SUCCESS,
             )
 
-        client = await self._client_for(
-            job["selected_model"], (job["pipeline_config"] or {}).get("provider")
-        )
+        client = await self._client_for(job["selected_model"], (job["pipeline_config"] or {}).get("provider"))
+        cancel_probe = self._cancel_probe(job_id)
         for chunk in pending:
             await self._check_cancel(job_id)
             async with session_scope() as session:
@@ -491,10 +491,15 @@ class JobOrchestrator:
                     model=job["selected_model"],
                     audio_start_offset_seconds=job["audio_offset"] or 0.0,
                     content_language=(job["seo_context"] or {}).get("content_language", "auto"),
+                    should_abort=cancel_probe,
                 )
                 try:
                     await map_service.analyze_chunk(job_id=job_id, chunk=chunk)
                 except GeminiError as exc:
+                    if exc.code == ErrorCode.JOB_CANCELED:
+                        # A cancel interrupted inference: stop cleanly, do not
+                        # record the chunk as failed or the job as failed.
+                        raise CancellationRequested() from exc
                     await ChunkRepository(session).mark_failed(chunk.id, code=exc.code, message=exc.message)
                     raise
 
@@ -592,6 +597,7 @@ class JobOrchestrator:
         reduce_client = await self._client_for(
             job["selected_model"], (job["pipeline_config"] or {}).get("provider")
         )
+        cancel_probe = self._cancel_probe(job_id)
         async with session_scope() as session:
             reduce_service = GeminiReduceService(
                 client=reduce_client,
@@ -599,15 +605,21 @@ class JobOrchestrator:
                 ai_repo=AIRequestRepository(session),
                 event_repo=JobEventRepository(session),
                 model=job["selected_model"],
+                should_abort=cancel_probe,
             )
-            output, metadata, usage = await reduce_service.generate_seo(
-                job_id=job_id,
-                timeline=timeline,
-                context_values=context_values,
-                system_prompt=system_prompt,
-                user_prompt_template=user_prompt_template,
-                video_duration_seconds=job["video_duration"],
-            )
+            try:
+                output, metadata, usage = await reduce_service.generate_seo(
+                    job_id=job_id,
+                    timeline=timeline,
+                    context_values=context_values,
+                    system_prompt=system_prompt,
+                    user_prompt_template=user_prompt_template,
+                    video_duration_seconds=job["video_duration"],
+                )
+            except GeminiError as exc:
+                if exc.code == ErrorCode.JOB_CANCELED:
+                    raise CancellationRequested() from exc
+                raise
 
             result_repo = SEOResultRepository(session)
             version_number = await result_repo.next_version_number(job_id)
@@ -697,6 +709,10 @@ class JobOrchestrator:
             job = await repo.get(job_id)
             if job is None:
                 raise ConflictError("Job not found.", code=ErrorCode.JOB_NOT_FOUND, http_status=404)
+            # A cancel requested mid-flight must not be overridden by a stage
+            # transition; stop cleanly so the job ends CANCELED.
+            if job.status == JobStatus.CANCEL_REQUESTED.value:
+                raise CancellationRequested()
             if is_terminal(job.status) and status != JobStatus.CANCELED:
                 raise ConflictError(
                     f"Job is already {job.status}; it cannot move to {status.value}.",
@@ -778,6 +794,23 @@ class JobOrchestrator:
                         job_id, status=JobStatus.CANCEL_REQUESTED.value
                     )
                 raise CancellationRequested()
+
+    def _cancel_probe(self, job_id: uuid.UUID) -> Callable[[], Any]:
+        """Build an asynchronous cancellation probe for one job.
+
+        ``run_inference`` accepts either a sync or an async predicate, so this
+        queries the job row on demand. That way a Cancel takes effect at the
+        next retry/backoff slice (and during backoff) without polling a cache.
+        """
+
+        async def probe() -> bool:
+            async with session_scope() as session:
+                row = await JobRepository(session).get(job_id)
+                if row is None:
+                    return True
+                return bool(row.cancel_requested) or row.status == JobStatus.CANCEL_REQUESTED.value
+
+        return probe
 
     async def _all_chunks(self, job_id: uuid.UUID) -> list[Any]:
         async with session_scope() as session:
@@ -900,9 +933,7 @@ class JobOrchestrator:
             selected_model = model or job_row.selected_model
             stored_provider = (job_row.pipeline_config or {}).get("provider")
             selected_provider = provider or stored_provider
-            await refresh_provider_models(
-                resolve_provider(selected_model, selected_provider)
-            )
+            await refresh_provider_models(resolve_provider(selected_model, selected_provider))
             validate_model_for_audio(selected_model, provider=selected_provider)
 
             context_values = build_seo_context_values(
@@ -919,6 +950,7 @@ class JobOrchestrator:
                 ai_repo=AIRequestRepository(session),
                 event_repo=JobEventRepository(session),
                 model=selected_model,
+                should_abort=self._cancel_probe(job_id),
             )
             output, metadata, usage = await reduce_service.generate_seo(
                 job_id=job_id,

@@ -13,6 +13,132 @@ from app.services.seo.chapters import (
 )
 from app.services.seo.validator import SEOValidator
 
+
+def _windows(topics: list[dict]) -> list[tuple[float, float]]:
+    return [(topic["start_seconds"], topic["end_seconds"]) for topic in topics]
+
+
+def _validator_with_timeline(topics: list[dict], **kwargs) -> SEOValidator:
+    return SEOValidator(
+        video_duration_seconds=3600,
+        allowed_chapter_timestamps=[topic["start_seconds"] for topic in topics],
+        allowed_chapter_windows=_windows(topics),
+        **kwargs,
+    )
+
+
+SHORT_TOPICS = [
+    {"topic": "Intro", "summary": "Opens.", "start_seconds": 0, "end_seconds": 30},
+    {"topic": "Middle", "summary": "Middle.", "start_seconds": 30, "end_seconds": 90},
+]
+
+TWO_CHAPTERS = "Overview.\n\n00:00 Intro\n00:30 Middle"
+
+
+def test_toggle_on_short_timeline_allows_chapter_count_followed_by_data():
+    """Short videos: chapter count follows the timeline, not a hard-coded 5."""
+    validator = _validator_with_timeline(SHORT_TOPICS, require_chapters=True)
+    output, metadata = validator.validate(
+        {
+            "title": "Short Clip Explained",
+            "description": TWO_CHAPTERS,
+            "tags": ["short", "clip"],
+            "seo_score": 80,
+            "improvement_suggestions": "Keep the hook short.",
+            "thumbnail_prompt": "A small desk with a notebook and warm light.",
+        }
+    )
+    assert output.title
+    assert metadata["chapter_validation"]["count"] == 2
+    assert metadata["chapter_validation"]["valid"] is True
+
+
+def test_toggle_on_rejects_description_missing_chapters():
+    validator = _validator_with_timeline(SHORT_TOPICS, require_chapters=True)
+    with pytest.raises(SEOValidationError) as excinfo:
+        validator.validate(
+            {
+                "title": "No Chapters",
+                "description": "Just prose with no chapter list at all.",
+                "tags": ["short"],
+                "seo_score": 70,
+                "improvement_suggestions": "Add chapters.",
+                "thumbnail_prompt": "A plain background.",
+            }
+        )
+    assert "chapter" in str(excinfo.value).lower()
+
+
+def test_toggle_off_allows_description_without_chapters():
+    """Toggle off: a prose-only description must still validate."""
+    validator = _validator_with_timeline(SHORT_TOPICS, require_chapters=False)
+    output, metadata = validator.validate(
+        {
+            "title": "Prose Only Clip",
+            "description": (
+                "A short explanation written entirely in prose with no chapter list. "
+                "It describes what the clip covers without any timestamps."
+            ),
+            "tags": ["prose", "short"],
+            "seo_score": 75,
+            "improvement_suggestions": "Consider chapters for longer edits.",
+            "thumbnail_prompt": "A clean desk with a notebook and warm light.",
+        }
+    )
+    assert output.title == "Prose Only Clip"
+    assert metadata["chapter_validation"]["count"] == 0
+    assert metadata["chapter_validation"]["valid"] is True
+
+
+def test_toggle_off_allows_chapters_when_present():
+    validator = _validator_with_timeline(SHORT_TOPICS, require_chapters=False)
+    _, metadata = validator.validate(
+        {
+            "title": "With Chapters",
+            "description": TWO_CHAPTERS,
+            "tags": ["short"],
+            "seo_score": 80,
+            "improvement_suggestions": "Fine.",
+            "thumbnail_prompt": "A desk with a notebook.",
+        }
+    )
+    assert metadata["chapter_validation"]["count"] == 2
+    assert metadata["chapter_validation"]["valid"] is True
+
+
+def test_toggle_on_rejects_fewer_chapters_than_timeline_sections():
+    """Missing chapters for real timeline sections must fail loudly."""
+    validator = _validator_with_timeline(SHORT_TOPICS, require_chapters=True)
+    with pytest.raises(SEOValidationError) as excinfo:
+        validator.validate(
+            {
+                "title": "Missing A Section",
+                "description": "Only one chapter.\n\n00:00 Intro",
+                "tags": ["short"],
+                "seo_score": 70,
+                "improvement_suggestions": "Add the missing section.",
+                "thumbnail_prompt": "A desk with a notebook.",
+            }
+        )
+    assert "chapter" in str(excinfo.value).lower()
+
+
+def test_long_timeline_requires_the_floor_when_unsupplied():
+    """Without a timeline, the documented long-form floor still applies."""
+    validator = SEOValidator(video_duration_seconds=3600, require_chapters=True)
+    with pytest.raises(SEOValidationError):
+        validator.validate(
+            {
+                "title": "Thin Chapters",
+                "description": "Only one chapter.\n\n00:00 Intro",
+                "tags": ["short"],
+                "seo_score": 70,
+                "improvement_suggestions": "Add chapters.",
+                "thumbnail_prompt": "A desk with a notebook.",
+            }
+        )
+
+
 TIMELINE = [
     {"topic": "Introduction", "summary": "Frames the session.", "start_seconds": 0, "end_seconds": 600},
     {"topic": "Core concepts", "summary": "Explains the theory.", "start_seconds": 600, "end_seconds": 2400},
@@ -23,6 +149,16 @@ TIMELINE = [
         "end_seconds": 3600,
     },
 ]
+
+
+def _long_validator(**kwargs) -> SEOValidator:
+    """Validator for long-form tests: a real 3-section timeline is supplied."""
+    return SEOValidator(
+        video_duration_seconds=4320,
+        allowed_chapter_timestamps=[t["start_seconds"] for t in TIMELINE],
+        allowed_chapter_windows=[(t["start_seconds"], t["end_seconds"]) for t in TIMELINE],
+        **kwargs,
+    )
 
 
 def _payload(**overrides):
@@ -76,33 +212,33 @@ def test_description_over_limit_is_rejected():
 
 
 def test_duplicate_tags_are_deduplicated_case_insensitively():
-    validator = SEOValidator(video_duration_seconds=4320)
+    validator = _long_validator()
     output, metadata = validator.validate(_payload(tags=["RAG", "rag", " RAG ", "embeddings", ""]))
     assert output.tags == ["RAG", "embeddings"]
     assert metadata["tag_count"] == 2
 
 
 def test_empty_tags_rejected():
-    validator = SEOValidator(video_duration_seconds=4320)
+    validator = _long_validator()
     with pytest.raises(SEOValidationError):
         validator.validate(_payload(tags=["", "  "]))
 
 
 def test_score_out_of_range_rejected():
-    validator = SEOValidator(video_duration_seconds=4320)
+    validator = _long_validator()
     with pytest.raises(SEOValidationError):
         validator.validate(_payload(seo_score=140))
 
 
 def test_missing_chapters_rejected_for_long_form():
-    validator = SEOValidator(video_duration_seconds=4320)
+    validator = _long_validator()
     with pytest.raises(SEOValidationError) as excinfo:
         validator.validate(_payload(description="No chapters at all in this description."))
     assert "at least 3 chapters" in str(excinfo.value).lower() or "chapter" in str(excinfo.value).lower()
 
 
 def test_chapters_must_start_at_zero():
-    validator = SEOValidator(video_duration_seconds=4320)
+    validator = _long_validator()
     description = "Chapters:\n00:10 Introduction\n05:00 Core\n20:00 Example"
     with pytest.raises(SEOValidationError):
         validator.validate(_payload(description=description))

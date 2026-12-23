@@ -129,12 +129,29 @@ def repair_description_chapters(description: str) -> tuple[str, list[str]]:
     return text, repairs
 
 
+def _timeline_section_count(
+    allowed_windows: list[tuple[float, float]] | None,
+    allowed_timestamps: list[float] | None,
+) -> int | None:
+    """Number of real timeline sections, used to judge short content.
+
+    Returns ``None`` when no timeline was supplied, so callers apply the full
+    floor rather than guessing.
+    """
+    if allowed_windows:
+        return len(allowed_windows)
+    if allowed_timestamps:
+        return len(allowed_timestamps)
+    return None
+
+
 def validate_chapters(
     description: str,
     *,
     video_duration_seconds: float | None,
     allowed_timestamps: list[float] | None = None,
     allowed_windows: list[tuple[float, float]] | None = None,
+    require_chapters: bool = True,
 ) -> dict[str, Any]:
     """Validate YouTube chapter rules and return a metadata report.
 
@@ -142,6 +159,14 @@ def validate_chapters(
     "grounded" when it falls inside one of those ranges (with a small padding) or
     sits within the tolerance of a topic start. Chapters invented by the model
     are therefore rejected rather than trusted.
+
+    ``require_chapters`` mirrors the per-job "generate chapters for long videos"
+    toggle. When ``False`` a description may legitimately contain zero chapters
+    (short clips, or jobs where the user turned the toggle off); when ``True``
+    the description must contain at least one chapter and the first must be
+    ``00:00``. The count floor is ``MIN_CHAPTERS_LONG_FORM`` but is only applied
+    when ``require_chapters`` is on, and the model is free to produce more
+    chapters than the floor - the number follows the timeline, not a constant.
     """
     chapters = extract_chapters(description)
     checks: dict[str, bool] = {}
@@ -152,22 +177,42 @@ def validate_chapters(
     if impossible:
         issues.append("Impossible chapter timestamp(s) found: " + ", ".join(impossible[:3]))
 
-    checks["starts_at_zero"] = bool(chapters) and abs(chapters[0]["seconds"]) < 1.0
-    if not checks["starts_at_zero"]:
-        issues.append("The first chapter timestamp must be 00:00.")
+    # A description with no chapters is only invalid when chapters are required.
+    # When the toggle is off the prose description stands on its own.
+    checks["starts_at_zero"] = (
+        (bool(chapters) and abs(chapters[0]["seconds"]) < 1.0) if require_chapters else True
+    )
+    if require_chapters:
+        if not chapters:
+            issues.append("The description does not contain any chapters.")
+        elif not checks["starts_at_zero"]:
+            issues.append("The first chapter timestamp must be 00:00.")
 
     seconds = [chapter["seconds"] for chapter in chapters]
     checks["chronological"] = (
-        all(seconds[i] < seconds[i + 1] for i in range(len(seconds) - 1))
-        if len(seconds) > 1
-        else bool(seconds)
+        all(seconds[i] < seconds[i + 1] for i in range(len(seconds) - 1)) if len(seconds) > 1 else True
     )
-    if not checks["chronological"]:
+    if len(seconds) > 1 and not checks["chronological"]:
         issues.append("Chapter timestamps must be strictly ascending.")
 
-    checks["minimum_count"] = len(chapters) >= MIN_CHAPTERS_LONG_FORM
-    if not checks["minimum_count"]:
-        issues.append(f"Long-form content requires at least {MIN_CHAPTERS_LONG_FORM} chapters.")
+    # The chapter count follows the data: a short timeline is judged against the
+    # number of real sections, not a hard-coded floor.
+    timeline_sections = _timeline_section_count(allowed_windows, allowed_timestamps)
+    required = MIN_CHAPTERS_LONG_FORM if require_chapters else 0
+    if timeline_sections is not None and timeline_sections < required:
+        required = timeline_sections
+    checks["minimum_count"] = len(chapters) >= required
+    if not checks["minimum_count"] and require_chapters:
+        if timeline_sections is None:
+            # No timeline was supplied: apply the documented long-form floor.
+            issues.append(f"Long-form content requires at least {MIN_CHAPTERS_LONG_FORM} chapters.")
+        elif len(chapters) < timeline_sections:
+            # Fewer chapters than real timeline sections means sections are
+            # missing from the description, so the description is incomplete.
+            issues.append(
+                f"The description has {len(chapters)} chapter(s) but the timeline contains "
+                f"{timeline_sections} section(s); every section needs a chapter."
+            )
 
     checks["spacing_valid"] = (
         all(seconds[i + 1] - seconds[i] >= MIN_CHAPTER_SPACING_SECONDS for i in range(len(seconds) - 1))

@@ -9,6 +9,8 @@ const DEFAULT_SEO_CONTEXT = {
   seo_language: 'auto',
   content_type: 'auto',
   tone: 'auto',
+  generate_chapters_for_long_videos: true,
+  fixed_description_block: '',
 };
 
 /**
@@ -72,6 +74,11 @@ export const useNewAnalysisStore = create((set, get) => ({
       seo_language: context.seo_language || 'auto',
       content_type: context.content_type || 'auto',
       tone: context.tone || 'auto',
+      generate_chapters_for_long_videos:
+        context.generate_chapters_for_long_videos === undefined
+          ? true
+          : Boolean(context.generate_chapters_for_long_videos),
+      fixed_description_block: context.fixed_description_block || '',
     };
   },
 }));

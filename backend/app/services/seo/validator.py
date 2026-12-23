@@ -33,10 +33,12 @@ class SEOValidator:
         video_duration_seconds: float | None = None,
         allowed_chapter_timestamps: list[float] | None = None,
         allowed_chapter_windows: list[tuple[float, float]] | None = None,
+        require_chapters: bool = True,
     ) -> None:
         self.video_duration_seconds = video_duration_seconds
         self.allowed_chapter_timestamps = allowed_chapter_timestamps
         self.allowed_chapter_windows = allowed_chapter_windows
+        self.require_chapters = require_chapters
 
     def validate(self, payload: dict[str, Any]) -> tuple[SEOOutput, dict[str, Any]]:
         """Return (validated output, validation metadata). Raises SEOValidationError."""
@@ -81,6 +83,7 @@ class SEOValidator:
             video_duration_seconds=self.video_duration_seconds,
             allowed_timestamps=self.allowed_chapter_timestamps,
             allowed_windows=self.allowed_chapter_windows,
+            require_chapters=self.require_chapters,
         )
         if not chapter_report["valid"]:
             errors.extend(chapter_report["issues"])

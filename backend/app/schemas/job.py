@@ -25,6 +25,11 @@ class SEOContextInput(BaseModel):
     seo_language: str = Field(default="auto", max_length=80)
     content_type: str = Field(default="auto", max_length=80)
     tone: str = Field(default="auto", max_length=80)
+    # A fixed block you paste once (playlist name, channel link, GitHub link,
+    # website, etc.). It is appended to the generated description VERBATIM after
+    # the AI-written part, and the Reduce prompt is told to preserve it exactly.
+    # Never rewritten, reordered or summarised by the model.
+    fixed_description_block: str | None = Field(default=None, max_length=4000)
 
     @field_validator("secondary_keywords")
     @classmethod
@@ -45,6 +50,12 @@ class JobCreateRequest(BaseModel):
     selected_model: str = Field(min_length=1, max_length=120)
     prompt_template_id: uuid.UUID
     seo_context: SEOContextInput = Field(default_factory=SEOContextInput)
+    # When true the Reduce phase must produce chapters and the description must
+    # contain them. When false the description may legitimately have no chapters
+    # (short clips). The chapter *count* still follows the timeline either way.
+    # Also accepted inside seo_context for client convenience; the top-level
+    # field wins when both are present.
+    generate_chapters_for_long_videos: bool = Field(default=True)
     # Idempotency guard so a double-clicked button cannot create two jobs.
     client_request_id: str | None = Field(default=None, max_length=120)
 

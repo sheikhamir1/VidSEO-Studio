@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Cancelling a running analysis now takes effect promptly. The Map/Reduce
+  inference retry/backoff loops and the rate-limiter pacing wait are all
+  interruptible, so a cancel aborts an in-flight request or pacing wait within
+  ~1-2s instead of waiting for it or a long backoff. A cancel that arrives
+  mid-stage finalizes the job as CANCELED (no failed chunk, no
+  INTERNAL_ERROR) instead of being overridden by the next stage transition.
+
 ### Changed
 
 - Provider-aware model registry: Settings and New Analysis list every provider from the

@@ -8,6 +8,7 @@ compresses it first - this is compression, not RAG.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from app.core.config import settings
@@ -84,12 +85,16 @@ class GeminiReduceService:
         ai_repo: AIRequestRepository,
         event_repo: JobEventRepository,
         model: str,
+        should_abort: Callable[[], bool] | Callable[[], Any] | None = None,
     ) -> None:
         self.client = client
         self.limiter = limiter
         self.ai_repo = ai_repo
         self.event_repo = event_repo
         self.model = model
+        # Optional cancellation probe (see Map service): consulted inside every
+        # retry/backoff so a Cancel takes effect immediately.
+        self.should_abort = should_abort
 
     # ------------------------------------------------------------------ public
     async def generate_seo(
@@ -114,6 +119,11 @@ class GeminiReduceService:
 
         working_timeline = await self._prepare_timeline(job_id=job_id, timeline=timeline)
 
+        # The chapter floor is a per-job decision ("generate chapters for long
+        # videos"), default ON. The *number* of chapters the model must produce
+        # comes from the timeline, never from a hard-coded count.
+        require_chapters = _require_chapters_from_config(context_values, timeline)
+
         context = dict(context_values)
         # The Reduce prompt always receives the *compressed or full* timeline it
         # was prepared with - never the raw per-chunk duplicates.
@@ -123,6 +133,7 @@ class GeminiReduceService:
             f"{item.get('topic', '')}: {item.get('summary', '')}"
             for item in working_timeline
         )
+        context["chapter_guidance"] = _build_chapter_guidance(working_timeline, require_chapters)
 
         rendered_system, rendered_user = build_reduce_prompts(
             template_system_prompt=system_prompt,
@@ -144,6 +155,7 @@ class GeminiReduceService:
             video_duration_seconds=video_duration_seconds,
             allowed_chapter_timestamps=allowed_timestamps,
             allowed_chapter_windows=allowed_windows,
+            require_chapters=require_chapters,
         )
 
         prompt_suffix = ""
@@ -176,6 +188,7 @@ class GeminiReduceService:
                 limiter=self.limiter,
                 max_retries=settings.max_gemini_retries,
                 on_retry=_on_retry,
+                should_abort=self.should_abort,
             )
 
             raw_payload = response.payload
@@ -215,6 +228,16 @@ class GeminiReduceService:
                 continue
 
             metadata["repair_attempts"] = repair_attempt
+
+            # A user-supplied fixed block is appended VERBATIM after the
+            # AI-written description. It is never paraphrased or reordered by
+            # the model; the Reduce prompt only asks the model to preserve it.
+            fixed_block = (context_values.get("fixed_description_block") or "").strip()
+            if fixed_block:
+                output = output.model_copy(
+                    update={"description": _append_fixed_block(output.description, fixed_block)}
+                )
+                metadata["fixed_block_appended"] = True
             if not output.improvement_suggestions.strip() or not output.thumbnail_prompt.strip():
                 logger.warning(
                     "reduce_optional_fields_empty job_id=%s has_suggestions=%s has_thumbnail=%s",
@@ -302,6 +325,7 @@ class GeminiReduceService:
             ai_repo=self.ai_repo,
             limiter=self.limiter,
             max_retries=settings.max_gemini_retries,
+            should_abort=self.should_abort,
         )
 
         topics = response.payload.get("topics") or []
@@ -324,6 +348,73 @@ class GeminiReduceService:
                 }
             )
         return result or group
+
+
+def _append_fixed_block(description: str, fixed_block: str) -> str:
+    """Append a user-supplied fixed block verbatim, with a single blank line.
+
+    An empty/blank block leaves the description untouched so no stray
+    separator is introduced.
+    """
+    block = (fixed_block or "").strip()
+    if not block:
+        return description or ""
+    base = (description or "").rstrip()
+    return f"{base}\n\n{block}" if base else block
+
+
+def _build_chapter_guidance(timeline: list[dict[str, Any]], require_chapters: bool) -> str:
+    """Data-driven chapter instructions: the count follows the timeline."""
+    if not require_chapters:
+        return (
+            "CHAPTERS: The user turned chapter generation off for this analysis. You may still "
+            "describe the video in prose, but you are not required to include a chapter list. "
+            "If you include chapters, use only timestamps from the timeline below."
+        )
+
+    count = len(timeline)
+    if count == 0:
+        return (
+            "CHAPTERS: The timeline is empty, so there are no chapter timestamps available. "
+            "Do not invent timestamps. If you cannot produce grounded chapters, write the "
+            "description without a chapter list rather than fabricating one."
+        )
+
+    suggested = _suggest_chapter_count(timeline)
+    if count <= 2:
+        return (
+            f"CHAPTERS: This short video has only {count} timeline section(s), so produce "
+            f"{count} chapter(s), starting at 00:00. Do not pad it to a larger number and do not "
+            "invent extra sections. If the content genuinely has fewer distinct chapters than "
+            f"timeline sections, it is acceptable to have {count} or fewer only when the toggle "
+            "requires chapters - prefer one chapter per timeline section."
+        )
+    return (
+        f"CHAPTERS: This video has {count} timeline section(s). Produce roughly "
+        f"{suggested} chapter(s) - one per meaningful timeline section, never more than the "
+        f"number of real sections ({count}). Start at 00:00 and use only timestamps from the "
+        "timeline. Do not pad the list to a fixed size and never invent timestamps."
+    )
+
+
+def _suggest_chapter_count(timeline: list[dict[str, Any]]) -> int:
+    """Suggest a chapter count derived from the timeline length, clamped to a sane range."""
+    count = len(timeline)
+    if count <= 4:
+        return count
+    # Long timelines: merge very dense sections so the description stays readable,
+    # but never fewer than 4 and never more than the number of real sections.
+    return max(4, min(count, 12))
+
+
+def _require_chapters_from_config(context_values: dict[str, Any], timeline: list[dict[str, Any]]) -> bool:
+    """Resolve the chapter toggle, defaulting to on for anything unset."""
+    raw = context_values.get("generate_chapters_for_long_videos")
+    if raw is None or raw == "":
+        return True
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _extract_issues(error: SEOValidationError) -> list[str]:

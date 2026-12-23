@@ -53,7 +53,12 @@ async def _require_job(db: AsyncSession, job_id: uuid.UUID):
     return job
 
 
-def _pipeline_config(model: str, seo_context: dict, provider: str | None = None) -> dict:
+def _pipeline_config(
+    model: str,
+    seo_context: dict,
+    provider: str | None = None,
+    generate_chapters: bool | None = None,
+) -> dict:
     """Freeze the settings used by this job so old jobs stay reproducible."""
     return {
         "chunk_duration_seconds": settings.chunk_duration_seconds,
@@ -66,6 +71,9 @@ def _pipeline_config(model: str, seo_context: dict, provider: str | None = None)
         "max_topics_per_chunk": settings.map_max_topics_per_chunk,
         "max_retries": settings.max_gemini_retries,
         "audio_tokens_per_second": settings.audio_tokens_per_second,
+        "generate_chapters_for_long_videos": generate_chapters
+        if generate_chapters is not None
+        else settings.generate_chapters_for_long_videos,
     }
 
 
@@ -196,15 +204,19 @@ async def create_job(
     validate_template_variables(template.user_prompt_template)
     # Make sure the provider's live model list is cached so any offered model
     # can be selected, not only the env allow-list.
-    await refresh_provider_models(
-        resolve_provider(payload.selected_model, payload.selected_provider)
-    )
-    model_profile = validate_model_for_audio(
-        payload.selected_model, provider=payload.selected_provider
-    )
+    await refresh_provider_models(resolve_provider(payload.selected_model, payload.selected_provider))
+    model_profile = validate_model_for_audio(payload.selected_model, provider=payload.selected_provider)
     require_provider_configured(model_profile.provider)
 
     seo_context = payload.seo_context.model_dump()
+    # The chapter toggle may arrive as a top-level field or inside seo_context
+    # (the New Analysis form stores it there). Prefer the explicit top-level
+    # value when it differs from the default; otherwise fall back to seo_context.
+    generate_chapters = payload.generate_chapters_for_long_videos
+    if not generate_chapters and seo_context.get("generate_chapters_for_long_videos") is not None:
+        generate_chapters = bool(seo_context["generate_chapters_for_long_videos"])
+    seo_context["generate_chapters_for_long_videos"] = generate_chapters
+
     storage = StorageService()
     job = await JobRepository(db).create(
         upload_session_id=upload.id,
@@ -220,7 +232,12 @@ async def create_job(
         system_prompt_snapshot=template.system_prompt,
         user_prompt_template_snapshot=template.user_prompt_template,
         pipeline_config={
-            **_pipeline_config(payload.selected_model, seo_context, model_profile.provider),
+            **_pipeline_config(
+                payload.selected_model,
+                seo_context,
+                model_profile.provider,
+                generate_chapters=generate_chapters,
+            ),
             "client_request_id": payload.client_request_id,
         },
         seo_context=seo_context,

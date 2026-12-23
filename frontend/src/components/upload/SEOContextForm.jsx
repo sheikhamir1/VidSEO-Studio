@@ -3,8 +3,9 @@ import {
   LANGUAGE_OPTIONS,
   TONE_OPTIONS,
 } from '../../constants';
-import Input from '../ui/Input';
+import Input, { Textarea } from '../ui/Input';
 import Select from '../ui/Select';
+import Toggle from '../ui/Toggle';
 
 /**
  * Optional SEO context. Every field is optional; the pipeline works without it,
@@ -75,6 +76,21 @@ export function SEOContextForm({ value, onChange, disabled = false }) {
         value={value.tone}
         onChange={set('tone')}
         disabled={disabled}
+      />
+      <Toggle
+        label="Generate chapters for long videos"
+        description="On: the description must contain chapters (one per timeline section). Off: chapters are not required, so short clips can be written as plain prose."
+        checked={Boolean(value.generate_chapters_for_long_videos)}
+        onChange={(checked) => onChange('generate_chapters_for_long_videos', checked)}
+        disabled={disabled}
+      />
+      <Textarea
+        label="Fixed description block (optional)"
+        value={value.fixed_description_block || ''}
+        onChange={(event) => onChange('fixed_description_block', event.target.value)}
+        disabled={disabled}
+        className="min-h-[110px] font-mono text-[13px] sm:col-span-2"
+        hint="Paste once (playlist name, channel link, GitHub link, website). It is appended to the generated description exactly as written - the AI formats around it but never edits it."
       />
     </div>
   );

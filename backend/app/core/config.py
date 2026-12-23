@@ -60,9 +60,7 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "openai/gpt-audio"
-    openrouter_allowed_models: str = (
-        "openai/gpt-audio,openai/gpt-audio-mini,mistralai/voxtral-small-24b-2507"
-    )
+    openrouter_allowed_models: str = "openai/gpt-audio,openai/gpt-audio-mini,mistralai/voxtral-small-24b-2507"
     openrouter_http_referer: str = ""
     nvidia_api_key: str = ""
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
@@ -100,6 +98,9 @@ class Settings(BaseSettings):
     max_schema_repair_attempts: int = 2
     map_thinking_level: str = "high"
     reduce_thinking_level: str = "high"
+    # Per-job default for "generate chapters for long videos". New Analysis can
+    # override this per job; existing jobs keep whatever was frozen at creation.
+    generate_chapters_for_long_videos: bool = True
 
     # Processing ------------------------------------------------------------
     chunk_duration_seconds: float = 3600.0
@@ -173,9 +174,7 @@ class Settings(BaseSettings):
             "openai": self.openai_allowed_models,
             "openrouter": self.openrouter_allowed_models,
             "nvidia": self.nvidia_allowed_models,
-            "openai-compatible": (
-                self.openai_compatible_allowed_models or self.openai_compatible_model
-            ),
+            "openai-compatible": (self.openai_compatible_allowed_models or self.openai_compatible_model),
         }.get(provider, self.gemini_allowed_models if provider in ("gemini", "mock") else "")
         return [m.strip() for m in raw.split(",") if m.strip()]
 

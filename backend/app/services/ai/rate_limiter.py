@@ -15,13 +15,15 @@ remaining time needed to respect the interval.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import random
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Protocol
 
 from app.core.config import settings
-from app.core.errors import ErrorCode, GeminiRateLimitError
+from app.core.errors import ErrorCode, GeminiError, GeminiRateLimitError
 from app.core.logging import get_logger
 from app.core.timeutils import Clock, SystemClock
 
@@ -130,15 +132,47 @@ class GeminiRateLimiter:
         self._last_error: RateLimitDecision | None = None
 
     # ------------------------------------------------------------------ public
-    async def acquire(self, *, estimated_tokens: int, job_id: str | None = None) -> RateLimitDecision:
-        """Wait until a request may start. Call immediately before inferencing."""
+    async def acquire(
+        self,
+        *,
+        estimated_tokens: int,
+        job_id: str | None = None,
+        should_abort: Callable[[], bool] | Callable[[], Awaitable[bool]] | None = None,
+    ) -> RateLimitDecision:
+        """Wait until a request may start. Call immediately before inferencing.
+
+        ``should_abort`` (optional) lets a cancellation interrupt a long pacing
+        wait so Cancel takes effect immediately instead of after the full wait.
+        """
+
+        async def _aborted() -> bool:
+            if should_abort is None:
+                return False
+            result = should_abort()
+            if inspect.isawaitable(result):
+                result = await result
+            return bool(result)
+
+        async def _sleep_interruptibly(seconds: float) -> None:
+            remaining = max(0.0, seconds)
+            while remaining > 0:
+                if await _aborted():
+                    raise GeminiError(
+                        "Inference aborted because the job was canceled.",
+                        code=ErrorCode.JOB_CANCELED,
+                        http_status=409,
+                    )
+                slice_seconds = min(0.5, remaining)
+                await self.clock.sleep(slice_seconds)
+                remaining -= slice_seconds
+
         async with self._lock:
             decision = await self._compute_decision(estimated_tokens=estimated_tokens)
             if decision.wait_seconds > 0:
                 logger.info(
                     "rate_limiter_wait seconds=%.1f reason=%s", decision.wait_seconds, decision.reason
                 )
-                await self.clock.sleep(decision.wait_seconds)
+                await _sleep_interruptibly(decision.wait_seconds)
             await self._semaphore.acquire()
             self._last_start_monotonic = self.clock.monotonic()
             self._last_error = None
