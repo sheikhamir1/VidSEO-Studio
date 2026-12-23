@@ -112,11 +112,15 @@ class Settings(BaseSettings):
     timeline_similarity_threshold: float = 0.88
     timeline_proximity_seconds: float = 90.0
     worker_poll_interval_seconds: float = 1.5
+    # How many jobs the worker loop processes concurrently. The global rate
+    # limiter still serializes Gemini inference calls, so concurrent jobs only
+    # overlap during I/O-bound stages (FFmpeg extraction, chunking, SSE).
+    worker_max_concurrent_jobs: int = 3
     # Backoff applied when the database (or any dependency) is temporarily
     # unavailable: the worker loop must survive transient outages.
     worker_error_backoff_seconds: float = 1.0
     worker_error_backoff_max_seconds: float = 30.0
-    worker_stale_seconds: int = 120
+    worker_stale_seconds: int = 60
     worker_id: str = "worker-1"
     # How often the in-flight job's heartbeat is refreshed while long-running
     # stages (e.g. a single Gemini call) are in flight, so recovery does not

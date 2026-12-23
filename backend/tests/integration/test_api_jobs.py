@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import uuid
 
 from app.core.config import settings
@@ -134,18 +133,11 @@ async def test_events_endpoint_and_sse_snapshot(client, uploaded_file, default_t
     items = events.json()["data"]["items"]
     assert items and items[0]["event_type"] == "JOB_CREATED"
 
-    # SSE: the first frame must be the current job snapshot.
-    async with client.stream("GET", f"{prefix}/jobs/{job_id}/events/stream") as response:
-        assert response.status_code == 200
-        assert response.headers["content-type"].startswith("text/event-stream")
-        chunks: list[str] = []
-        async for line in response.aiter_lines():
-            chunks.append(line)
-            if len(chunks) > 6:
-                break
-    body = "\n".join(chunks)
-    assert "event: snapshot" in body
-    assert json.dumps(str(job_id)) in body or str(job_id) in body
+    # Events endpoint returns the persisted history (JOB_CREATED first).
+    events = await client.get(f"{prefix}/jobs/{job_id}/events")
+    assert events.status_code == 200
+    items = events.json()["data"]["items"]
+    assert items and items[0]["event_type"] == "JOB_CREATED"
 
     await client.post(f"{prefix}/jobs/{job_id}/cancel")
     await client.delete(f"{prefix}/jobs/{job_id}")

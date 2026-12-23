@@ -2,7 +2,9 @@
 
 Runs inside the FastAPI process (started from the application lifespan) - it is
 NOT a request-scoped BackgroundTask. Production runs exactly one process and one
-worker loop, so "one Gemini inference at a time" holds globally.
+worker loop; the loop processes multiple jobs concurrently (up to
+``worker_max_concurrent_jobs``) while the global rate limiter serializes Gemini
+inference calls.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import contextlib
 import uuid
 
 from app.core.config import settings
-from app.core.enums import JobStatus, WorkerStatus
+from app.core.enums import WorkerStatus
 from app.core.logging import clear_log_context, get_logger, set_log_context
 from app.core.timeutils import utcnow
 from app.db.session import session_scope
@@ -25,7 +27,13 @@ logger = get_logger(__name__)
 
 
 class WorkerLoop:
-    """Claims queued jobs and processes them one at a time."""
+    """Claims queued jobs and processes them concurrently.
+
+    Multiple jobs run at the same time (up to ``worker_max_concurrent_jobs``).
+    The global rate limiter still serializes Gemini inference calls, so
+    concurrent jobs only overlap during I/O-bound stages (FFmpeg extraction,
+    chunking, SSE streaming).
+    """
 
     def __init__(
         self,
@@ -39,11 +47,11 @@ class WorkerLoop:
         self.worker_id = worker_id or settings.worker_id
         self.poll_interval_seconds = poll_interval_seconds or settings.worker_poll_interval_seconds
         self.recovery_interval_seconds = recovery_interval_seconds
+        self.max_concurrent = settings.worker_max_concurrent_jobs
 
         self._task: asyncio.Task | None = None
         self._stopping = asyncio.Event()
-        self._current_job_id: uuid.UUID | None = None
-        self._current_stage: str | None = None
+        self._running_jobs: dict[uuid.UUID, asyncio.Task] = {}
         self._last_recovery_at: float = 0.0
         self._started = False
 
@@ -71,6 +79,14 @@ class WorkerLoop:
         logger.info("worker_stopping worker_id=%s", self.worker_id)
         await self._write_heartbeat(WorkerStatus.STOPPING)
         self._stopping.set()
+
+        # Cancel all in-flight job tasks so shutdown does not wait for slow AI calls.
+        for task in self._running_jobs.values():
+            task.cancel()
+        if self._running_jobs:
+            await asyncio.gather(*self._running_jobs.values(), return_exceptions=True)
+            self._running_jobs.clear()
+
         if self._task is not None:
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._task, timeout=timeout)
@@ -88,12 +104,12 @@ class WorkerLoop:
 
     # ----------------------------------------------------------------- main loop
     async def _run(self) -> None:
-        """Poll forever: claim one job, process it fully, then poll again.
+        """Poll forever: claim jobs, process them concurrently.
 
-        A transient database outage must not kill the loop (that would silently
-        stop all processing), so each iteration is isolated: the failure is
-        logged once in detail, then with a concise line, and the loop backs off
-        exponentially up to ``worker_error_backoff_max_seconds``.
+        A transient database outage must not kill the loop, so each iteration is
+        isolated: the failure is logged once in detail, then with a concise line,
+        and the loop backs off exponentially up to
+        ``worker_error_backoff_max_seconds``.
         """
         failure_streak = 0
         try:
@@ -101,23 +117,36 @@ class WorkerLoop:
                 try:
                     await self._maybe_recover()
 
-                    job = await self._claim_next_job()
-                    if job is None:
-                        await self._write_heartbeat(WorkerStatus.IDLE)
-                        failure_streak = 0
-                        await self._sleep(self.poll_interval_seconds)
-                        continue
+                    # Clean up completed job tasks.
+                    done_ids = [jid for jid, task in self._running_jobs.items() if task.done()]
+                    for jid in done_ids:
+                        task = self._running_jobs.pop(jid, None)
+                        if task is not None:
+                            try:
+                                await task  # surface any exceptions from the task
+                            except Exception as exc:  # pragma: no cover - logged
+                                logger.error(
+                                    "job_task_failed job_id=%s error=%s",
+                                    jid,
+                                    str(exc)[:300],
+                                )
 
-                    self._current_job_id = job
-                    set_log_context(job_id=str(job), worker_id=self.worker_id)
-                    try:
-                        await self._process(job)
-                    finally:
-                        self._current_job_id = None
-                        self._current_stage = None
-                        clear_log_context()
+                    # Claim new jobs while under concurrency capacity.
+                    while len(self._running_jobs) < self.max_concurrent:
+                        job = await self._claim_next_job()
+                        if job is None:
+                            break
+                        task = asyncio.create_task(self._process(job), name=f"job-{job}")
+                        self._running_jobs[job] = task
+                        failure_streak = 0
+
+                    if not self._running_jobs:
                         await self._write_heartbeat(WorkerStatus.IDLE)
-                    failure_streak = 0
+                        await self._sleep(self.poll_interval_seconds)
+                    else:
+                        await self._write_heartbeat(WorkerStatus.BUSY)
+                        await self._sleep(0.5)
+
                 except asyncio.CancelledError:  # pragma: no cover - shutdown path
                     raise
                 except Exception as exc:
@@ -157,14 +186,11 @@ class WorkerLoop:
             if job is None:
                 return None
             logger.info("job_claimed job_id=%s filename=%s", job.id, job.original_filename)
-            self._current_stage = job.stage
             return job.id
 
     async def _process(self, job_id: uuid.UUID) -> None:
-        await self._write_heartbeat(WorkerStatus.BUSY, current_stage=JobStatus.VALIDATING.value)
-        heartbeat_task = asyncio.create_task(
-            self._heartbeat_job(job_id), name=f"job-heartbeat-{job_id}"
-        )
+        set_log_context(job_id=str(job_id), worker_id=self.worker_id)
+        heartbeat_task = asyncio.create_task(self._heartbeat_job(job_id), name=f"job-heartbeat-{job_id}")
         try:
             result = await self.orchestrator.process_job(job_id)
             logger.info("job_finished job_id=%s status=%s", job_id, result.status)
@@ -174,6 +200,7 @@ class WorkerLoop:
             heartbeat_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat_task
+            clear_log_context()
 
     async def _heartbeat_job(self, job_id: uuid.UUID) -> None:
         """Refresh the job's ``last_heartbeat_at`` while a long stage runs.
@@ -205,8 +232,8 @@ class WorkerLoop:
                 await WorkerStateRepository(session).heartbeat(
                     worker_id=self.worker_id,
                     status=status.value,
-                    current_job_id=self._current_job_id,
-                    current_stage=current_stage or self._current_stage,
+                    current_job_id=None,
+                    current_stage=current_stage,
                 )
         except Exception as exc:
             logger.warning("worker_heartbeat_failed error=%s", str(exc)[:200])
