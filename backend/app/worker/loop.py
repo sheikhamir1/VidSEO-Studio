@@ -110,8 +110,13 @@ class WorkerLoop:
         isolated: the failure is logged once in detail, then with a concise line,
         and the loop backs off exponentially up to
         ``worker_error_backoff_max_seconds``.
+
+        The outer guard catches *BaseException* (including ``SystemExit`` and
+        ``KeyboardInterrupt``) so that a single bad job task can never take down
+        the whole worker loop.
         """
         failure_streak = 0
+        idle_iterations = 0
         try:
             while not self._stopping.is_set():
                 try:
@@ -124,7 +129,7 @@ class WorkerLoop:
                         if task is not None:
                             try:
                                 await task  # surface any exceptions from the task
-                            except Exception as exc:  # pragma: no cover - logged
+                            except BaseException as exc:  # catch SystemExit, KeyboardInterrupt too
                                 logger.error(
                                     "job_task_failed job_id=%s error=%s",
                                     jid,
@@ -141,36 +146,36 @@ class WorkerLoop:
                         failure_streak = 0
 
                     if not self._running_jobs:
+                        idle_iterations += 1
+                        if idle_iterations % 20 == 1:  # log once every ~30s when idle
+                            logger.info(
+                                "worker_idle job_id=%s worker_id=%s",
+                                self.worker_id,
+                                self.worker_id,
+                            )
                         await self._write_heartbeat(WorkerStatus.IDLE)
                         await self._sleep(self.poll_interval_seconds)
                     else:
+                        idle_iterations = 0
                         await self._write_heartbeat(WorkerStatus.BUSY)
                         await self._sleep(0.5)
 
                 except asyncio.CancelledError:  # pragma: no cover - shutdown path
                     raise
-                except Exception as exc:
+                except BaseException as exc:  # catch SystemExit, KeyboardInterrupt, GeneratorExit
                     failure_streak += 1
                     delay = self._error_backoff_delay(failure_streak)
-                    if failure_streak == 1:
-                        logger.error(
-                            "worker_iteration_failed error=%s retrying_in=%.1fs",
-                            str(exc)[:300],
-                            delay,
-                            exc_info=True,
-                        )
-                    else:
-                        logger.warning(
-                            "worker_iteration_failed error=%s consecutive_failures=%s retrying_in=%.1fs",
-                            str(exc)[:200],
-                            failure_streak,
-                            delay,
-                        )
+                    logger.error(
+                        "worker_iteration_failed error=%s retrying_in=%.1fs",
+                        str(exc)[:300],
+                        delay,
+                        exc_info=True,
+                    )
                     await self._write_heartbeat(WorkerStatus.ERROR)
                     await self._sleep(delay)
         except asyncio.CancelledError:  # pragma: no cover - shutdown path
             raise
-        except Exception as exc:  # pragma: no cover - defensive: never leak out
+        except BaseException as exc:  # pragma: no cover - defensive: never leak out
             logger.critical("worker_loop_stopped_unexpectedly error=%s", str(exc)[:300], exc_info=True)
 
     def _error_backoff_delay(self, failure_streak: int) -> float:
@@ -202,7 +207,7 @@ class WorkerLoop:
             except Exception:
                 logger.warning("job_cancel_mark_failed job_id=%s", job_id, exc_info=True)
             raise
-        except Exception as exc:
+        except BaseException as exc:
             logger.error("job_processing_error job_id=%s error=%s", job_id, exc, exc_info=True)
         finally:
             heartbeat_task.cancel()
