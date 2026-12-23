@@ -301,7 +301,6 @@ export default function LandingPage() {
         />
         <div className="absolute -top-40 left-1/2 h-[36rem] w-[44rem] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[120px]" />
         <div className="absolute -top-24 left-[18%] h-[24rem] w-[24rem] rounded-full bg-cyan-500/10 blur-[120px]" />
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[var(--landing-bg)]/60 to-[var(--landing-bg)]" />
       </div>
 
       <header className="sticky top-0 z-50 border-b border-[var(--landing-border)] bg-[var(--landing-bg)]/80 backdrop-blur-xl">
@@ -360,7 +359,7 @@ export default function LandingPage() {
                   <Sparkles className="h-3.5 w-3.5 text-violet-400" />
                   Local-first AI YouTube SEO
                 </span>
-                <h1 className="mt-6 text-4xl font-bold leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl">
+                <h1 className="mt-6 text-4xl font-bold leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl text-[var(--landing-text)]">
                   Turn your video into a{' '}
                   <span className="bg-gradient-to-r from-[var(--landing-gradient-from)] via-[var(--landing-gradient-mid)] to-[var(--landing-gradient-to)] bg-clip-text text-transparent">
                     title
@@ -526,7 +525,7 @@ export default function LandingPage() {
               }}
             />
             <div className="relative">
-              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl text-[var(--landing-text)]">
                 Your next video already has the structure.
                 <span className="bg-gradient-to-r from-[var(--landing-gradient-from)] to-[var(--landing-gradient-to)] bg-clip-text text-transparent">
                   {' '}
