@@ -35,13 +35,23 @@ const PROVIDERS = [
     icon: Cpu,
   },
   {
-    name: 'OpenAI / OpenRouter',
-    detail: 'Any OpenAI-compatible endpoint + model',
+    name: 'OpenAI',
+    detail: 'api.openai.com/v1 · Inline input_audio',
     icon: Globe2,
   },
   {
+    name: 'OpenRouter',
+    detail: 'openrouter.ai/api/v1 · One key, many backends',
+    icon: Globe2,
+  },
+  {
+    name: 'OpenAI-compatible',
+    detail: 'Any base URL · Inline input_audio/audio_url',
+    icon: Link2,
+  },
+  {
     name: 'Offline mock',
-    detail: 'No key needed — pipeline smoke testing',
+    detail: 'No key needed · full provider, offline',
     icon: Server,
   },
 ];
@@ -77,7 +87,7 @@ const FEATURES = [
   {
     icon: ShieldCheck,
     title: 'Local-first & provider-agnostic',
-    body: 'Binds to 127.0.0.1 by default, no accounts, no analytics. Swap Gemini, NVIDIA, OpenAI-compatible, or the offline mock without changing the app.',
+    body: 'Binds to 127.0.0.1 by default, no accounts, no analytics. Swap Gemini, OpenAI, OpenRouter, NVIDIA NIM, OpenAI-compatible, or mock — a full offline provider — without changing the app.',
     wide: true,
   },
 ];
@@ -134,7 +144,7 @@ const FAQ = [
   },
   {
     q: 'Which AI providers work?',
-    a: 'Google Gemini (default), NVIDIA NIM, any OpenAI/OpenRouter-compatible endpoint with your own base URL and model, and an offline mock provider for smoke tests.',
+    a: 'Google Gemini (default), OpenAI, OpenRouter, NVIDIA NIM, any OpenAI-compatible endpoint with your own base URL and model, and an offline mock provider.',
   },
   {
     q: 'Can it publish to YouTube directly?',

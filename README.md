@@ -66,13 +66,10 @@ between already-configured providers. Changing `.env` values still needs a backe
 | `openai` | `api.openai.com/v1` | Inline `input_audio` (wav/mp3) | `gpt-audio-1.5` | Strict `json_schema` output. |
 | `openrouter` | `openrouter.ai/api/v1` | Inline `input_audio` | `openai/gpt-audio` | One key, many backends; `json_object` mode. |
 | `nvidia` | `integrate.api.nvidia.com/v1` | Inline `audio_url` data-URL | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | NIM models vary — check the model card. |
-| `openai-compatible` | **Any base URL you set** | `input_audio` or `audio_url` (your choice) | *your model name* | The generic escape hatch: LM Studio, Ollama, vLLM, or any hosted gateway. Key optional for local servers. |
-| `mock` | — (offline) | — | — | Deterministic fake responses for tests/dev; no key needed. |
+| `openai-compatible` | **Any base URL you set** | `input_audio` (default; can be `audio_url` via `OPENAI_COMPATIBLE_AUDIO_INPUT_KIND`) | `""` (empty — must be set explicitly) | The generic escape hatch: LM Studio, Ollama, vLLM, or any hosted gateway. Key optional for local servers. |
+| `mock` | — (offline) | — | — | Deterministic responses for offline testing and development; a full first-class provider, no key needed. |
 
-The named presets (`openai`, `openrouter`, `nvidia`) are only convenience defaults for those
-hosted endpoints — `openai` does **not** mean GPT-specific models. Whenever you need a
-different endpoint, use the generic provider below with your own base URL and model name;
-your endpoint must accept OpenAI-style chat-completions audio input (see dialect settings).
+The named presets (`openai`, `openrouter`, `nvidia`) are convenience defaults for those hosted endpoints — they all share one OpenAI-compatible client class internally — `openai` does **not** mean GPT-specific models. Whenever you need a different endpoint, use the generic provider below with your own base URL and model name; your endpoint must accept OpenAI-style chat-completions audio input (see dialect settings).
 
 **Choosing providers:**
 
@@ -103,10 +100,11 @@ local `uvicorn` process) so it re-reads `.env`.
 (base64), so hour-long lossless chunks are impractical. Use shorter chunks, e.g.
 `CHUNK_DURATION_SECONDS=600`, and keep uploads under `AI_COMPAT_MAX_AUDIO_MB` (default 25 MB).
 The app-side pacing limits (`GEMINI_RPM_LIMIT`, `GEMINI_TPM_LIMIT`, `GEMINI_RPD_LIMIT`,
-`GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`) apply to whichever provider is active.
+`GEMINI_MIN_INTERVAL_SECONDS`, `MAX_GEMINI_RETRIES`) apply to whichever provider is active
+— despite the `GEMINI_*` prefix, they are global, not Gemini-specific.
 
 **Model registry:** the settings and new-analysis pages show every provider declared in the
-backend env (Gemini, OpenAI, OpenRouter, NVIDIA, generic OpenAI-compatible) with its configured
+backend env (Gemini, OpenAI, OpenRouter, NVIDIA, generic OpenAI-compatible, and mock) with its configured
 state. For each configured provider the backend asks the provider's own API for its current
 model list (Gemini models API; `GET {base_url}/models` for OpenAI-style endpoints), caches it
 briefly, and shows every offered model so the user can pick any of them. Models listed in

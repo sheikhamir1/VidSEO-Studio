@@ -1,9 +1,9 @@
-# YouTube SEO Studio — Agent Instructions
+# VidSEO Studio — Agent Instructions
 
 ## Tech stack
 - **Backend**: FastAPI + SQLAlchemy (async) + PostgreSQL 16 + Alembic + Pydantic. Python 3.12.
 - **Frontend**: React 18 + Vite 6 + Tailwind CSS + Zustand + TanStack Query.
-- **AI provider**: Gemini (default), OpenAI-compatible, OpenRouter, NVIDIA. Rate-limited via a process-wide singleton.
+- **AI provider**: Gemini (default), OpenAI, OpenRouter, NVIDIA NIM, OpenAI-compatible, or mock. OpenAI, OpenRouter, NVIDIA NIM, and OpenAI-compatible all share one OpenAI-compatible client class — they differ only in config key, base URL, default model, allowed-model list, and audio dialect. Rate-limited via a process-wide singleton.
 - **Worker loop**: in-process, no Celery/Redis. Runs multiple jobs concurrently (up to `worker_max_concurrent_jobs`, default 3); Gemini inference calls are serialized by the rate limiter.
 - **Pipeline**: validate → extract audio (FFmpeg FLAC) → chunk → map (topics per chunk) → normalize → reduce (SEO) → validate/repair.
 - **Ports** (fixed, no fallbacks): PostgreSQL 5430, native backend 8001, Vite frontend 5173, Docker backend 8000, Docker frontend 8080.
