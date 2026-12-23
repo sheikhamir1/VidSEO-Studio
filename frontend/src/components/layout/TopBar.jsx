@@ -1,8 +1,9 @@
-import { Menu, Moon, Sun, Youtube } from 'lucide-react';
+import { Menu, Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 
-import { NAV_ITEMS, PRODUCT_NAME, ROUTES } from '../../constants';
+import { BrandLogo } from './BrandLogo';
+import { NAV_ITEMS, ROUTES } from '../../constants';
 import { useThemeStore } from '../../stores/themeStore';
 import { cn } from '../../utils/cn';
 import Button from '../ui/Button';
@@ -28,8 +29,7 @@ export function TopBar() {
             onClick={() => setMenuOpen((value) => !value)}
           />
           <Link to={ROUTES.landing} className="flex items-center gap-2 lg:hidden">
-            <Youtube className="h-4 w-4 text-accent" aria-hidden="true" />
-            <span className="text-sm font-semibold">{PRODUCT_NAME}</span>
+            <BrandLogo size={20} label />
           </Link>
           <span className="hidden text-xs text-muted lg:block">
             Long-form video → validated YouTube SEO metadata

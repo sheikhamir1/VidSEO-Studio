@@ -16,10 +16,10 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
-  Youtube,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { BrandLogo } from '../components/layout/BrandLogo';
 import { ROUTES } from '../constants';
 import { useThemeStore } from '../stores/themeStore';
 
@@ -70,7 +70,7 @@ const FEATURES = [
     accent: true,
   },
   {
-    icon: Youtube,
+    icon: ListVideo,
     title: 'Publish in one click',
     body: 'Connect YouTube once, browse your videos, then apply title, description, tags, visibility and an optional thumbnail. Defaults to Private.',
   },
@@ -307,10 +307,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-50 border-b border-[var(--landing-border)] bg-[var(--landing-bg)]/80 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
           <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-cyan-400 text-[#0a0a12]">
-              <Youtube className="h-4 w-4" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight">VidSEO Studio</span>
+            <BrandLogo size={26} label />
           </Link>
           <nav className="hidden items-center gap-6 text-sm text-[var(--landing-muted)] font-medium md:flex">
             <a href="#features" className="transition-colors hover:text-[var(--landing-text)]">
@@ -563,9 +560,7 @@ export default function LandingPage() {
         <div className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-cyan-400 text-[#0a0a12]">
-                <Youtube className="h-3.5 w-3.5" />
-              </span>
+              <BrandLogo size={24} label />
               <div>
                 <p className="text-sm font-semibold">VidSEO Studio</p>
                 <p className="text-xs text-[var(--landing-muted)] font-medium">
