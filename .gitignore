@@ -41,6 +41,9 @@ GITHUB_COMMANDS.md
 # Local development launcher (machine-specific; keep it out of the repo)
 start-dev.bat
 
+# YouTube Publisher Sandbox — separate standalone project, not part of this repo
+youtube-publisher-sandbox/
+
 # Agent scratch space (intentionally not tracked)
 .kilo-temp/
 
