@@ -59,9 +59,9 @@ class AIRequestRepository:
         await self._finish(
             record_id,
             status=AIRequestStatus.SUCCESS.value,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            total_tokens=total_tokens,
+            actual_input_tokens=input_tokens,
+            actual_output_tokens=output_tokens,
+            actual_total_tokens=total_tokens,
             thinking_tokens=thinking_tokens,
             latency_ms=latency_ms,
         )

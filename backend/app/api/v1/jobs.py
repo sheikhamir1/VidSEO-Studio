@@ -64,14 +64,20 @@ def _pipeline_config(
     return {
         "chunk_duration_seconds": settings.chunk_duration_seconds,
         "chunk_overlap_seconds": settings.chunk_overlap_seconds,
+        "chunk_step_seconds": settings.chunk_duration_seconds - settings.chunk_overlap_seconds,
         "audio_format": settings.audio_format,
         "gemini_min_interval_seconds": settings.gemini_min_interval_seconds,
+        "min_interval_seconds": settings.gemini_min_interval_seconds,
         "provider": provider or resolve_provider(model),
         "model": model,
         "language": seo_context.get("content_language", "auto"),
         "max_topics_per_chunk": settings.map_max_topics_per_chunk,
         "max_retries": settings.max_gemini_retries,
+        "max_schema_repairs": settings.max_schema_repair_attempts,
+        "map_concurrency": settings.worker_max_concurrent_jobs,
         "audio_tokens_per_second": settings.audio_tokens_per_second,
+        "title_max_chars": 100,
+        "description_max_chars": 5000,
         "generate_chapters_for_long_videos": generate_chapters
         if generate_chapters is not None
         else settings.generate_chapters_for_long_videos,
