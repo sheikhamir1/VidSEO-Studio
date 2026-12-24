@@ -363,6 +363,8 @@ automatically); integration/e2e suites use the `mock` provider against a real da
 - **Backend unhealthy** — `docker compose logs -f backend`. A failing migration stops the
   container on purpose; fix the error and recreate it.
 - **"FFmpeg not found"** — native mode needs FFmpeg/FFprobe on PATH; Docker images include it.
+  Install on Windows: `winget install ffmpeg` (or `choco install ffmpeg`), then restart your
+  terminal so `ffmpeg` and `ffprobe` are on PATH. Verify with `ffmpeg -version`.
 - **AI key errors / rate limits** — check `AI_PROVIDER` and the matching `*_API_KEY` in `.env`
   (restart the backend after changing). Daily caps are app-side (`GEMINI_RPD_LIMIT`); wait or
   raise it for paid tiers. Use `AI_PROVIDER=mock` to run the pipeline offline.

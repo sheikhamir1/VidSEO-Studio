@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # Database --------------------------------------------------------------
     # Fixed host port 5430 (see README "Fixed Ports & Busy-Port Rules").
     # .env DATABASE_URL must use this port; there is no fallback port.
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5430/youtube_seo_studio"
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5430/vidseo_studio"
     db_pool_size: int = 5
     db_max_overflow: int = 5
     db_pool_recycle_seconds: int = 1800

@@ -2,7 +2,7 @@
  * Product constants. Renaming the product is a one-line change here.
  */
 export const PRODUCT_NAME = import.meta.env.VITE_PRODUCT_NAME || 'VidSEO Studio';
-export const PRODUCT_TAGLINE = 'Local-first AI YouTube SEO for long-form video';
+export const PRODUCT_TAGLINE = 'Local-first AI VidSEO Studio for long-form video';
 
 export const ROUTES = {
   dashboard: '/app',

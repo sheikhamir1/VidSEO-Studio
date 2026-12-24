@@ -32,7 +32,7 @@ export function TopBar() {
             <BrandLogo size={20} label />
           </Link>
           <span className="hidden text-xs text-muted lg:block">
-            Long-form video → validated YouTube SEO metadata
+            Long-form video → validated VidSEO Studio metadata
           </span>
         </div>
         <div className="flex items-center gap-2">

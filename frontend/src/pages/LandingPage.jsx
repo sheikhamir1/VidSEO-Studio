@@ -367,7 +367,7 @@ export default function LandingPage() {
               <div>
                 <span className="inline-flex items-center gap-2 rounded-full border border-[var(--landing-border)] bg-[var(--landing-surface)] px-3 py-1 text-xs text-[var(--landing-text)]">
                   <Sparkles className="h-3.5 w-3.5 text-violet-400" />
-                  Local-first AI YouTube SEO
+                  Local-first AI VidSEO Studio
                 </span>
                 <h1 className="mt-6 text-4xl font-bold leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl text-[var(--landing-text)]">
                   Turn your video into a{' '}
@@ -543,7 +543,7 @@ export default function LandingPage() {
                 </span>
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-sm text-[var(--landing-muted)] font-semibold sm:text-base">
-                Upload a long-form video and get validated YouTube SEO metadata in one pipeline.
+                Upload a long-form video and get validated VidSEO Studio metadata in one pipeline.
               </p>
               <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <Link
@@ -573,7 +573,7 @@ export default function LandingPage() {
               <div>
                 <p className="text-sm font-semibold">VidSEO Studio</p>
                 <p className="text-xs text-[var(--landing-muted)] font-medium">
-                  Local-first AI YouTube SEO. Binds to 127.0.0.1. No accounts, no analytics.
+                  Local-first AI VidSEO Studio. Binds to 127.0.0.1. No accounts, no analytics.
                 </p>
               </div>
             </div>
