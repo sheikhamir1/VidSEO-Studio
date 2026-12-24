@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ErrorCode, NotFoundError, SEOValidationError
 from app.core.responses import success
+from app.core.security import verify_app_password
 from app.db.dependencies import get_db
 from app.repositories.jobs import JobRepository
 from app.repositories.results import SEOResultRepository
@@ -90,6 +91,7 @@ async def update_result(
     result_id: uuid.UUID,
     payload: SEOResultUpdate,
     db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
 ) -> dict:
     """Manual edit. Validates first, never triggers a Gemini request."""
     await _require_job(db, job_id)
@@ -138,7 +140,12 @@ async def update_result(
 
 
 @router.post("/{job_id}/results/{result_id}/restore")
-async def restore_result(job_id: uuid.UUID, result_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+async def restore_result(
+    job_id: uuid.UUID,
+    result_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
+) -> dict:
     """Restore an older version as current - newer versions are preserved."""
     await _require_job(db, job_id)
     repo = SEOResultRepository(db)
@@ -152,7 +159,12 @@ async def restore_result(job_id: uuid.UUID, result_id: uuid.UUID, db: AsyncSessi
 
 
 @router.post("/{job_id}/results/validate")
-async def validate_description(job_id: uuid.UUID, payload: dict, db: AsyncSession = Depends(get_db)) -> dict:
+async def validate_description(
+    job_id: uuid.UUID,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
+) -> dict:
     """Live chapter validation for the description editor (no write)."""
     job = await _require_job(db, job_id)
     description = str(payload.get("description") or "")

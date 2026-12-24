@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.responses import success
+from app.core.security import verify_app_password
 from app.db.dependencies import get_db
 from app.schemas.system import ModelSelectionUpdate
 from app.services.cleanup import CleanupService
@@ -26,7 +27,9 @@ async def models(db: AsyncSession = Depends(get_db)) -> dict:
 
 @router.put("/models/selection")
 async def update_model_selection(
-    payload: ModelSelectionUpdate, db: AsyncSession = Depends(get_db)
+    payload: ModelSelectionUpdate,
+    db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
 ) -> dict:
     return success(await SystemService(db).update_model_selection(payload.provider, payload.model))
 
@@ -42,7 +45,7 @@ async def storage(db: AsyncSession = Depends(get_db)) -> dict:
 
 
 @router.post("/cleanup")
-async def cleanup(db: AsyncSession = Depends(get_db)) -> dict:
+async def cleanup(db: AsyncSession = Depends(get_db), _auth: None = Depends(verify_app_password)) -> dict:
     service = CleanupService()
     result = await service.cleanup_stale_uploads()
     result["orphan_directories"] = await service.find_orphan_directories()

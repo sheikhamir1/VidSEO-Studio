@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, ErrorCode, NotFoundError
 from app.core.responses import success
+from app.core.security import verify_app_password
 from app.db.dependencies import get_db
 from app.repositories.prompt_templates import PromptTemplateRepository
 from app.schemas.prompt_template import (
@@ -107,7 +108,11 @@ async def get_template(template_id: uuid.UUID, db: AsyncSession = Depends(get_db
 
 
 @router.post("", status_code=201)
-async def create_template(payload: PromptTemplateCreate, db: AsyncSession = Depends(get_db)) -> dict:
+async def create_template(
+    payload: PromptTemplateCreate,
+    db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
+) -> dict:
     repo = PromptTemplateRepository(db)
     if await repo.get_by_name(payload.name) is not None:
         raise ConflictError(
@@ -132,6 +137,7 @@ async def update_template(
     template_id: uuid.UUID,
     payload: PromptTemplateUpdate,
     db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
 ) -> dict:
     repo = PromptTemplateRepository(db)
     template = await repo.get(template_id)
@@ -159,7 +165,9 @@ async def update_template(
 
 
 @router.delete("/{template_id}")
-async def delete_template(template_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+async def delete_template(
+    template_id: uuid.UUID, db: AsyncSession = Depends(get_db), _auth: None = Depends(verify_app_password)
+) -> dict:
     """Delete a template. Historical jobs keep their prompt snapshots."""
     repo = PromptTemplateRepository(db)
     template = await repo.get(template_id)
@@ -175,7 +183,9 @@ async def delete_template(template_id: uuid.UUID, db: AsyncSession = Depends(get
 
 
 @router.post("/{template_id}/duplicate", status_code=201)
-async def duplicate_template(template_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+async def duplicate_template(
+    template_id: uuid.UUID, db: AsyncSession = Depends(get_db), _auth: None = Depends(verify_app_password)
+) -> dict:
     repo = PromptTemplateRepository(db)
     template = await repo.get(template_id)
     if template is None:

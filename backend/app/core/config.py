@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     app_name: str = "VidSEO Studio"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
+    # Local-first setup password (single-user). Empty = auth disabled until the
+    # user sets APP_PASSWORD in .env. Stored as a hash, never plaintext.
+    app_password: str = ""
     # Plain-text file log (rotated at log_max_lines lines, app1.log, app2.log...).
     # None -> <repo root>/logs/app.log. Set LOG_DIR to override.
     log_dir: str | None = None

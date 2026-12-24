@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.errors import ErrorCode, UploadError
 from app.core.responses import success
+from app.core.security import verify_app_password
 from app.db.dependencies import get_db
 from app.repositories.uploads import UploadRepository
 from app.schemas.upload import UploadCompleteRequest, UploadCreateRequest
@@ -24,7 +25,11 @@ def _service(db: AsyncSession) -> UploadService:
 
 
 @router.post("", status_code=201)
-async def create_upload(payload: UploadCreateRequest, db: AsyncSession = Depends(get_db)) -> dict:
+async def create_upload(
+    payload: UploadCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
+) -> dict:
     service = _service(db)
     data = await service.create_session(
         filename=payload.filename,
@@ -57,6 +62,7 @@ async def upload_part(
     part_number: int,
     request: Request,
     db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
 ) -> dict:
     """Raw binary body streamed straight to the target file offset."""
     if part_number < 0:
@@ -85,6 +91,7 @@ async def complete_upload(
     upload_id: uuid.UUID,
     payload: UploadCompleteRequest | None = None,
     db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
 ) -> dict:
     data = await _service(db).complete(upload_id)
     if payload and payload.size_bytes and payload.size_bytes != data["received_size"]:
@@ -98,6 +105,8 @@ async def complete_upload(
 
 
 @router.delete("/{upload_id}")
-async def abort_upload(upload_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+async def abort_upload(
+    upload_id: uuid.UUID, db: AsyncSession = Depends(get_db), _auth: None = Depends(verify_app_password)
+) -> dict:
     await _service(db).abort(upload_id)
     return success({"id": str(upload_id)}, message="Upload aborted.")

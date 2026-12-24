@@ -16,6 +16,7 @@ from app.core.enums import ACTIVE_JOB_STATUSES, JobStage, JobStatus
 from app.core.errors import ConflictError, ErrorCode, NotFoundError
 from app.core.logging import get_logger
 from app.core.responses import success
+from app.core.security import verify_app_password
 from app.core.timeutils import format_duration
 from app.db.dependencies import get_db
 from app.db.session import session_scope
@@ -162,6 +163,7 @@ async def create_job(
     payload: JobCreateRequest,
     response: Response,
     db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
 ) -> dict:
     """Create a job from a completed upload (idempotent per client_request_id)."""
     if payload.client_request_id:
@@ -479,7 +481,9 @@ async def list_events(
 
 
 @router.post("/{job_id}/cancel")
-async def cancel_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+async def cancel_job(
+    job_id: uuid.UUID, db: AsyncSession = Depends(get_db), _auth: None = Depends(verify_app_password)
+) -> dict:
     job = await _require_job(db, job_id)
     if job.status in (JobStatus.COMPLETED.value, JobStatus.CANCELED.value):
         raise ConflictError(
@@ -501,7 +505,9 @@ async def cancel_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> d
 
 
 @router.post("/{job_id}/retry")
-async def retry_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+async def retry_job(
+    job_id: uuid.UUID, db: AsyncSession = Depends(get_db), _auth: None = Depends(verify_app_password)
+) -> dict:
     """Re-queue a failed/canceled job, reusing everything already completed."""
     job = await _require_job(db, job_id)
     if job.status not in (JobStatus.FAILED.value, JobStatus.CANCELED.value):
@@ -531,6 +537,7 @@ async def regenerate_seo(
     job_id: uuid.UUID,
     payload: dict | None = None,
     db: AsyncSession = Depends(get_db),
+    _auth: None = Depends(verify_app_password),
 ) -> dict:
     """Create a new SEO version from the stored timeline - no media work."""
     job = await _require_job(db, job_id)
@@ -573,7 +580,9 @@ async def regenerate_seo(
 
 
 @router.delete("/{job_id}")
-async def delete_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+async def delete_job(
+    job_id: uuid.UUID, db: AsyncSession = Depends(get_db), _auth: None = Depends(verify_app_password)
+) -> dict:
     job = await _require_job(db, job_id)
     if job.status in ACTIVE_JOB_STATUSES:
         raise ConflictError(

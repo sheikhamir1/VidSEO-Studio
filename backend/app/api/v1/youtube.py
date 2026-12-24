@@ -10,8 +10,9 @@ import io
 import json
 import os
 import pathlib
+import time
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -19,6 +20,8 @@ from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
 from pydantic import BaseModel
+
+from app.core.security import verify_app_password
 
 router = APIRouter(tags=["youtube"])
 
@@ -38,6 +41,27 @@ TOKEN_DIR = pathlib.Path(os.environ.get("YOUTUBE_TOKEN_DIR", pathlib.Path.home()
 TOKEN_DIR.mkdir(parents=True, exist_ok=True)
 TOKEN_PATH = TOKEN_DIR / "token.json"
 CLIENT_SECRETS_PATH = os.environ.get("YOUTUBE_CLIENT_SECRETS_PATH", "./client_secrets.json")
+
+# OAuth state kept in memory with a short TTL (10 minutes) instead of a
+# shared plaintext file. Prevents CSRF via long-lived guessable state files.
+_AUTH_STATE: dict[str, float] = {}
+_AUTH_STATE_TTL_SECONDS = 600
+
+
+def _store_auth_state(state: str) -> None:
+    _AUTH_STATE[state] = time.time() + _AUTH_STATE_TTL_SECONDS
+
+
+def _consume_auth_state(state: str) -> bool:
+    """Return True and remove the state if it exists and is not expired."""
+    expiry = _AUTH_STATE.get(state)
+    if expiry is None:
+        return False
+    if time.time() > expiry:
+        _AUTH_STATE.pop(state, None)
+        return False
+    _AUTH_STATE.pop(state, None)
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -154,11 +178,13 @@ async def auth_status():
     creds = _load_credentials()
     if creds and creds.valid:
         return AuthStatusResponse(authorized=True, message="YouTube account connected.")
-    return AuthStatusResponse(authorized=False, message="YouTube API not connected yet. Click Connect to authorize.")
+    return AuthStatusResponse(
+        authorized=False, message="YouTube API not connected yet. Click Connect to authorize."
+    )
 
 
 @router.post("/youtube/auth/disconnect")
-async def disconnect():
+async def disconnect(_auth: None = Depends(verify_app_password)):
     if TOKEN_PATH.exists():
         TOKEN_PATH.unlink()
     return JSONResponse({"success": True, "message": "Disconnected successfully."})
@@ -183,20 +209,14 @@ async def get_auth_url():
         include_granted_scopes="true",
         prompt="consent",
     )
-    state_path = TOKEN_DIR / "auth_state.txt"
-    state_path.write_text(state, encoding="utf-8")
+    _store_auth_state(state)
     return JSONResponse({"auth_url": auth_url, "redirect_uri": redirect_uri})
 
 
 @router.get("/youtube/auth/callback")
 async def auth_callback(code: str, state: str):
-    state_path = TOKEN_DIR / "auth_state.txt"
-    if not state_path.exists():
-        raise HTTPException(status_code=400, detail="No auth state found. Start auth flow again.")
-    expected_state = state_path.read_text(encoding="utf-8").strip()
-    if state != expected_state:
-        raise HTTPException(status_code=400, detail="State mismatch. Possible CSRF attack.")
-    state_path.unlink(missing_ok=True)
+    if not _consume_auth_state(state):
+        raise HTTPException(status_code=400, detail="No auth state found or expired. Start auth flow again.")
 
     flow = Flow.from_client_secrets_file(CLIENT_SECRETS_PATH, scopes=SCOPES)
     redirect_uri = _required_env("YOUTUBE_REDIRECT_URI")
@@ -231,14 +251,21 @@ async def list_channel_videos(max_results: int = 50, page_token: str | None = No
             channel_title = channel["snippet"]["title"]
             uploads_playlist_id = channel["contentDetails"]["relatedPlaylists"]["uploads"]
 
-            channel_summaries.append({
-                "channel_id": channel_id,
-                "channel_title": channel_title,
-            })
+            channel_summaries.append(
+                {
+                    "channel_id": channel_id,
+                    "channel_title": channel_title,
+                }
+            )
 
             playlist_response = (
                 youtube.playlistItems()
-                .list(playlistId=uploads_playlist_id, part="snippet,contentDetails", maxResults=max_results, pageToken=page_token or "")
+                .list(
+                    playlistId=uploads_playlist_id,
+                    part="snippet,contentDetails",
+                    maxResults=max_results,
+                    pageToken=page_token or "",
+                )
                 .execute()
             )
 
@@ -253,14 +280,25 @@ async def list_channel_videos(max_results: int = 50, page_token: str | None = No
 
             if video_ids:
                 videos_response = (
-                    youtube.videos()
-                    .list(id=",".join(video_ids), part="snippet,status")
-                    .execute()
+                    youtube.videos().list(id=",".join(video_ids), part="snippet,status").execute()
                 )
-                privacy_map = {v["id"]: v["status"]["privacyStatus"] for v in videos_response.get("items", [])}
+                privacy_map = {
+                    v["id"]: v["status"]["privacyStatus"] for v in videos_response.get("items", [])
+                }
 
                 for vid in video_ids:
-                    snippet = next((i["snippet"] for i in playlist_response.get("items", []) if (i.get("contentDetails", {}).get("videoId") or i.get("snippet", {}).get("resourceId", {}).get("videoId")) == vid), {})
+                    snippet = next(
+                        (
+                            i["snippet"]
+                            for i in playlist_response.get("items", [])
+                            if (
+                                i.get("contentDetails", {}).get("videoId")
+                                or i.get("snippet", {}).get("resourceId", {}).get("videoId")
+                            )
+                            == vid
+                        ),
+                        {},
+                    )
                     all_videos.append(
                         VideoItem(
                             video_id=vid,
@@ -298,7 +336,9 @@ async def list_playlists(max_results: int = 50, page_token: str | None = None):
 
         playlists_response = (
             youtube.playlists()
-            .list(mine=True, part="snippet,contentDetails", maxResults=max_results, pageToken=page_token or "")
+            .list(
+                mine=True, part="snippet,contentDetails", maxResults=max_results, pageToken=page_token or ""
+            )
             .execute()
         )
 
@@ -335,7 +375,12 @@ async def list_playlist_items(playlist_id: str, max_results: int = 50, page_toke
     try:
         playlist_response = (
             youtube.playlistItems()
-            .list(playlistId=playlist_id, part="snippet,contentDetails", maxResults=max_results, pageToken=page_token or "")
+            .list(
+                playlistId=playlist_id,
+                part="snippet,contentDetails",
+                maxResults=max_results,
+                pageToken=page_token or "",
+            )
             .execute()
         )
 
@@ -351,22 +396,22 @@ async def list_playlist_items(playlist_id: str, max_results: int = 50, page_toke
             if not playlist_title:
                 playlist_title = snippet.get("playlistId", playlist_id)
             video_ids.append(video_id)
-            playlist_videos.append({
-                "video_id": video_id,
-                "title": snippet.get("title", "Untitled"),
-                "description": snippet.get("description", ""),
-                "thumbnail_url": snippet.get("thumbnails", {}).get("medium", {}).get("url"),
-                "position": snippet.get("position", 0),
-            })
+            playlist_videos.append(
+                {
+                    "video_id": video_id,
+                    "title": snippet.get("title", "Untitled"),
+                    "description": snippet.get("description", ""),
+                    "thumbnail_url": snippet.get("thumbnails", {}).get("medium", {}).get("url"),
+                    "position": snippet.get("position", 0),
+                }
+            )
 
         privacy_map = {}
         if video_ids:
-            videos_response = (
-                youtube.videos()
-                .list(id=",".join(video_ids), part="status")
-                .execute()
-            )
-            privacy_map = {v["id"]: v["status"].get("privacyStatus", "unknown") for v in videos_response.get("items", [])}
+            videos_response = youtube.videos().list(id=",".join(video_ids), part="status").execute()
+            privacy_map = {
+                v["id"]: v["status"].get("privacyStatus", "unknown") for v in videos_response.get("items", [])
+            }
 
         videos = [
             PlaylistVideoItem(
@@ -399,6 +444,7 @@ async def publish_to_youtube(
     visibility: str = Form(default="public"),
     thumbnail_prompt: str = Form(default=""),
     thumbnail: UploadFile | None = File(default=None),
+    _auth: None = Depends(verify_app_password),
 ) -> PublishResponse:
     try:
         youtube = _get_youtube_service()
@@ -430,10 +476,14 @@ async def publish_to_youtube(
     }
 
     try:
-        update_response = youtube.videos().update(
-            part="snippet,status",
-            body=video_body,
-        ).execute()
+        update_response = (
+            youtube.videos()
+            .update(
+                part="snippet,status",
+                body=video_body,
+            )
+            .execute()
+        )
     except Exception as exc:
         return PublishResponse(success=False, message=f"YouTube API error (videos.update): {exc}")
 
@@ -460,10 +510,14 @@ async def publish_to_youtube(
                 mimetype=thumbnail.content_type or "image/png",
                 resumable=True,
             )
-            thumb_response = youtube.thumbnails().set(
-                videoId=video_id,
-                media_body=thumbnail_body,
-            ).execute()
+            thumb_response = (
+                youtube.thumbnails()
+                .set(
+                    videoId=video_id,
+                    media_body=thumbnail_body,
+                )
+                .execute()
+            )
             thumbnail_url = (
                 thumb_response.get("default", {}).get("url")
                 or thumb_response.get("medium", {}).get("url")

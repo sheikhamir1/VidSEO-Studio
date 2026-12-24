@@ -1,4 +1,4 @@
-"""Filesystem and input safety helpers.
+"""Filesystem, input safety, and local-first authentication helpers.
 
 Even though this application is local and single-user, user-supplied filenames
 must never reach a shell or escape the configured data directory.
@@ -6,11 +6,14 @@ must never reach a shell or escape the configured data directory.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 import shutil
 import unicodedata
 from pathlib import Path
 
+from app.core.config import settings
 from app.core.errors import StorageError, ValidationError
 
 _UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9._ \-]+")
@@ -90,3 +93,79 @@ def disk_usage(path: Path) -> dict[str, float]:
         "free_bytes": float(free),
         "used_percent": round((used / total) * 100, 2) if total else 0.0,
     }
+
+
+# ---------------------------------------------------------------------------
+# Local-first setup password hashing (PBKDF2-HMAC-SHA256)
+# ---------------------------------------------------------------------------
+
+_PASSWORD_ITERATIONS = 100_000
+
+
+def hash_password(password: str) -> str:
+    """Return a ``salt:hash`` string for a setup password."""
+    salt = secrets.token_hex(16)
+    pwd_hash = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), _PASSWORD_ITERATIONS
+    )
+    return f"{salt}:{pwd_hash.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    """Verify a plaintext password against a ``salt:hash`` string."""
+    if not stored or ":" not in stored:
+        return False
+    salt, hex_hash = stored.split(":", 1)
+    pwd_hash = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), _PASSWORD_ITERATIONS
+    )
+    return secrets.compare_digest(pwd_hash.hex(), hex_hash)
+
+
+# ---------------------------------------------------------------------------
+# Local-first auth dependency
+# ---------------------------------------------------------------------------
+
+_app_password_hash: str | None = None
+
+
+def _resolve_app_password_hash() -> str | None:
+    """Lazily hash the configured APP_PASSWORD (if any)."""
+    global _app_password_hash
+    if _app_password_hash is None and settings.app_password:
+        _app_password_hash = hash_password(settings.app_password)
+    return _app_password_hash
+
+
+def verify_app_password(authorization: str | None = None) -> None:
+    """Dependency-style check for the local-first setup password.
+
+    If APP_PASSWORD is not configured, the request passes (first-run mode).
+    If configured, the caller must send ``Authorization: Bearer <password>``.
+    Raises ``HTTPException`` (401) on missing or wrong credentials.
+    """
+    from fastapi import HTTPException
+
+    expected_hash = _resolve_app_password_hash()
+    if not expected_hash:
+        # No password configured yet - allow (first-run setup).
+        return
+
+    if authorization is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required. Set APP_PASSWORD in .env and send Authorization: Bearer <password>.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Support both "Bearer <password>" and raw "<password>" values.
+    token = authorization
+    if authorization.lower().startswith("bearer "):
+        token = authorization[7:]
+
+    if not verify_password(token, expected_hash):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
