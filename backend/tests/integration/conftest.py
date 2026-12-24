@@ -48,7 +48,11 @@ async def client(_migrated: None) -> AsyncIterator[AsyncClient]:
     from app.main import app
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as http:
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://testserver",
+        headers={"Authorization": f"Bearer {settings.app_password}"},
+    ) as http:
         yield http
 
 

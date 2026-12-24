@@ -13,6 +13,8 @@ import shutil
 import unicodedata
 from pathlib import Path
 
+from fastapi import Header
+
 from app.core.config import settings
 from app.core.errors import StorageError, ValidationError
 
@@ -137,7 +139,7 @@ def _resolve_app_password_hash() -> str | None:
     return _app_password_hash
 
 
-def verify_app_password(authorization: str | None = None) -> None:
+def verify_app_password(authorization: str | None = Header(default=None)) -> None:
     """Dependency-style check for the local-first setup password.
 
     If APP_PASSWORD is not configured, the request passes (first-run mode).
