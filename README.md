@@ -241,6 +241,45 @@ commands directly. For local YouTube OAuth testing, the backend process must als
 shell before starting uvicorn — the app does not inject `.env` values into `os.environ`), and
 the `8001` redirect URI must be registered in Google Cloud Console.
 
+### ⚠️ Important — read before you start
+
+**1. Install FFmpeg (native mode only)**
+
+Native mode needs `ffmpeg` and `ffprobe` on PATH. Docker images include them already.
+
+```powershell
+# Windows (PowerShell):
+winget install ffmpeg
+# or:
+choco install ffmpeg
+
+# Verify:
+ffmpeg -version
+ffprobe -version
+```
+
+**2. Copy `.env.example` to `.env` and set required values**
+
+```powershell
+cp .env.example .env
+```
+
+Then edit `.env` and set at minimum:
+
+| Variable | What to set |
+|----------|-------------|
+| `APP_PASSWORD` | Your access password for state-changing endpoints (uploads, jobs, settings, etc.) |
+| `GEMINI_API_KEY` | Your Gemini API key (or set `AI_PROVIDER=mock` to run offline without a key) |
+| `DATABASE_URL` | `postgresql+asyncpg://postgres:postgres@localhost:5430/vidseo_studio` (native) |
+
+**3. Set the password in the Settings UI before uploading**
+
+After the backend is running with `APP_PASSWORD` set, open **http://localhost:5173/settings** → **Setup password** → enter the same `APP_PASSWORD` value → **Save password**. Without this, uploads and job creation will be rejected with `401 Unauthorized`.
+
+**4. Keep ports bound to `127.0.0.1` only — do not expose to the internet**
+
+This is a **local-first, single-user** application. All services bind to `127.0.0.1` by design. Do **not** change bindings to `0.0.0.0` or expose the backend/frontend ports to your network or the internet. There is no multi-user authentication system.
+
 ### Fixed Ports & Busy-Port Rules (mandatory)
 
 **All ports are fixed. There is no fallback/alternate port for any service.** Required port
