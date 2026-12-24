@@ -18,6 +18,17 @@ _log_context: ContextVar[dict[str, Any] | None] = ContextVar("log_context", defa
 
 SENSITIVE_KEYS = {"api_key", "gemini_api_key", "authorization", "password", "database_url"}
 
+# ANSI color codes for console output (Windows Terminal, PowerShell 7+, modern
+# terminals all support these; older cmd.exe may show raw codes which is safe).
+_COLORS: dict[int, str] = {
+    logging.DEBUG: "\x1b[36m",    # cyan
+    logging.INFO: "\x1b[32m",     # green
+    logging.WARNING: "\x1b[33m",  # yellow
+    logging.ERROR: "\x1b[31m",    # red
+    logging.CRITICAL: "\x1b[35m", # magenta
+}
+_RESET = "\x1b[0m"
+
 
 def set_log_context(**kwargs: Any) -> None:
     """Attach contextual fields (job_id, stage, chunk_index...) to log records."""
@@ -163,10 +174,12 @@ class LineRotatingFileHandler(logging.Handler):
 
 
 class ConsoleFormatter(logging.Formatter):
-    """Human-friendly development formatter."""
+    """Human-friendly development formatter with color-coded log levels."""
 
     def format(self, record: logging.LogRecord) -> str:
-        base = f"{self.formatTime(record, '%H:%M:%S')} {record.levelname:<7} {record.name:<28} {record.getMessage()}"
+        color = _COLORS.get(record.levelno, "")
+        level_name = f"{color}{record.levelname:<7}{_RESET}"
+        base = f"{self.formatTime(record, '%H:%M:%S')} {level_name} {record.name:<28} {record.getMessage()}"
         context_keys = ("job_id", "stage", "chunk_index", "event")
         context = " ".join(
             f"{key}={getattr(record, key)}" for key in context_keys if getattr(record, key, None) is not None

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import DependencyChecklist from '../components/settings/DependencyChecklist';
 import ModelSelector from '../components/settings/ModelSelector';
+import AuthPanel from '../components/settings/AuthPanel';
 import ProcessingDefaults from '../components/settings/ProcessingDefaults';
 import QuotaPanel from '../components/settings/QuotaPanel';
 import StoragePanel from '../components/settings/StoragePanel';
@@ -135,6 +136,7 @@ export function SettingsPage() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <AuthPanel />
         <DependencyChecklist status={status} isLoading={statusQuery.isLoading} />
 
         <Card>

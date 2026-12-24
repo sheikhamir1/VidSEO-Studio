@@ -38,6 +38,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.data_dir,
         settings.allowed_models,
     )
+    if settings.app_password:
+        logger.info(
+            "auth_enabled: APP_PASSWORD is configured - state-changing endpoints require "
+            "Authorization: Bearer <password>"
+        )
+    else:
+        logger.info(
+            "auth_disabled: APP_PASSWORD is not set - state-changing endpoints are open "
+            "(first-run mode). Set APP_PASSWORD in .env to enable."
+        )
     if not binary_available(settings.ffmpeg_binary) or not binary_available(settings.ffprobe_binary):
         logger.warning(
             "ffmpeg_missing: FFmpeg/FFprobe were not found on PATH. "
