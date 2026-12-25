@@ -2,12 +2,12 @@
 # Exactly three services: postgres, backend, frontend.
 # The backend process contains the persistent worker subsystem (no separate
 # worker container, no Redis, no Celery).
-name: vid-seo-studio
+name: 5-vidseo-studio
 
 services:
   postgres:
     image: postgres:alpine
-    container_name: vid-seo-studio-postgres
+    container_name: 5-vid-seo-studio-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-vidseo_studio}
@@ -33,7 +33,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: vid-seo-studio-backend
+    container_name: 5-vid-seo-studio-backend
     restart: unless-stopped
     depends_on:
       postgres:
@@ -109,7 +109,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: vid-seo-studio-frontend
+    container_name: 5-vid-seo-studio-frontend
     restart: unless-stopped
     depends_on:
       backend:

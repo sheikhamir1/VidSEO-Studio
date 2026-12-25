@@ -258,6 +258,18 @@ ffmpeg -version
 ffprobe -version
 ```
 
+**1.5. Use Python 3.12 (native mode only)**
+
+The backend targets Python **3.12**. Do not run it on a newer system Python (e.g. 3.14): SQLAlchemy model loading fails with a `TypeError` on Python 3.14+. Use the provided virtual environment, which is Python 3.12.10:
+
+```powershell
+# Check your Python version
+python --version   # must be 3.12.x
+
+# Activate the project venv (Python 3.12)
+.venv\Scripts\Activate.ps1
+```
+
 **2. Copy `.env.example` to `.env` and set required values**
 
 ```powershell
