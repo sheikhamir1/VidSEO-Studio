@@ -41,7 +41,7 @@ to the AI provider you choose.
 
 | Feature | Description |
 | --- | --- |
-| **AI SEO generation** | Optimized title (≤100 chars), description (≤5000, with YouTube chapters), tags (≤60), topic timeline, SEO score, improvement suggestions, thumbnail prompt. |
+| **AI SEO generation** | Optimized title (≤100 chars), description (≤5000, with YouTube chapters), tags (≤60), topic timeline, SEO score, improvement suggestions, thumbnail prompt.(The Timestamp Can Produce In-accurate Result this is the current limitation.) |
 | **AI chapters that are grounded** | Chapter timestamps are checked against the detected timeline (first chapter `00:00`, ascending, spacing, within duration) — not invented by the model. |
 | **Multiple AI providers** | Google **Gemini** (default), **OpenAI**, **OpenRouter**, and **NVIDIA** NIM via one OpenAI-compatible client, plus an offline `mock` provider. Switch with one `.env` line. |
 | **Long-video pipeline** | Resumable 32 MiB-part uploads, lossless FLAC extraction, 1-hour chunks (Gemini) with map–reduce analysis, timeline normalization + fuzzy dedup, repair loops, live SSE progress. |
